@@ -1,0 +1,716 @@
+* 00000015
+*! version 1.0.0
+* Do not erase or edit this file
+* It is used by Stata to track the ado and help
+* files you have installed.
+
+S http://fmwww.bc.edu/repec/bocode/t
+N tsspell.pkg
+D  4 Dec 2026
+U 1
+d 'TSSPELL': module for identification of spells or runs in time series
+d 
+d  tsspell examines the data, which must be tsset time series, to
+d identify spells or runs, which are contiguous sequences defined
+d by some condition. tsspell generates new variables indicating
+d distinct spells, giving sequence in spell, and indicating whether
+d observations occur at the end of spells. If the data are panel
+d data, all operations are automatically performed separately
+d within panels.
+d 
+d KW: spells
+d KW: runs
+d KW: time series
+d KW: tsset
+d 
+d Requires: Stata version 7.0
+d 
+d Distribution-Date: 20211030
+d 
+d Author: Nicholas J. Cox, Durham University
+d Support: email N.J.Cox@@durham.ac.uk
+d 
+f t\tsspell.ado
+f t\tsspell.sthlp
+e
+S http://fmwww.bc.edu/repec/bocode/g
+N gammafit.pkg
+D  4 Dec 2026
+U 2
+d 'GAMMAFIT': module to fit a two-parameter gamma distribution
+d 
+d gammafit fits a two-parameter gamma distribution with a shape
+d parameter and a scale parameter,  optionally as dependent on
+d covariates. Stata 8 is required.  Also included in this package
+d is gamma4, which also fits a two-parameter gamma distribution,
+d although to a single variable only. That may be used in Stata 4
+d through 7.  There is no connection between this package and
+d official Stata command gamma.
+d 
+d KW:  gamma distribution
+d KW: maximum likelihood
+d 
+d Requires: Stata version 8.0 (4.0 for gamma4)
+d 
+d 
+d Author: Nicholas J. Cox, Durham University
+d Support: email N.J.Cox@@durham.ac.uk
+d 
+d Author: Stephen P. Jenkins, University of Essex
+d Support: email stephenj@@essex.ac.uk
+d 
+d Distribution-Date: 20110517
+d 
+f g\gammafit.ado
+f g\gammafit.hlp
+f g\gammafit_lf.ado
+f g\gammafit_lf2.ado
+f g\gamma4.ado
+f g\gamma4.hlp
+e
+S http://fmwww.bc.edu/repec/bocode/f
+N fillmissing.pkg
+D  4 Dec 2026
+U 3
+d 'FILLMISSING': module to fill missing values in numeric or string variables
+d 
+d   fillmissing program provides the convenience of filling missing
+d values in numeric or string variables with the variable's
+d previous value, forward value, first or last value, or with some
+d calculated values such as mean, median, minimum, maximum, etc. in
+d numeric variables. The program can work with or without the
+d bysort prefix. Specifically, if filling the missing values is
+d needed within a grouping variable, such as firms, years, etc, the
+d bysort prefix can be used.
+d 
+d KW: data management
+d KW: missing values
+d 
+d Requires: Stata version 11
+d 
+d Distribution-Date: 20200517
+d 
+d Author: Attaullah Shah, Institute of Management Sciences
+d Support: email attashah15@@hotmail.com
+d 
+f f\fillmissing.ado
+f f\fillmissing.sthlp
+e
+S http://fmwww.bc.edu/repec/bocode/f
+N ftools.pkg
+D  4 Dec 2026
+U 4
+d 'FTOOLS': module to provide alternatives to common Stata commands optimized for large datasets
+d 
+d  ftools consists of a Mata file and several Stata commands: The
+d Mata file creates identifiers (factors) from variables by using
+d hash functions instead of sorting the data, so it runs in time
+d O(N) and not in O(N log N). The Stata commands exploit this to
+d avoid sort operations,  at the cost of being slower for small
+d datasets (mainly because of the cost involved in moving data from
+d Stata to Mata). Implemented commands are fcollapse, fegen group,
+d and fsort. Note that most of the capabilities of levels and
+d contract are already supported by these commands. Possible
+d commands include more egen functions and merge and reshape
+d alternatives.
+d 
+d KW: levels
+d KW: collapse
+d KW: contract
+d KW: egen
+d KW: sort
+d KW: factor variables
+d KW: Mata
+d 
+d Requires: Stata version 11.2 (Stata 12 or older also require boottest from SSC)
+d 
+d Distribution-Date: 20260111
+d 
+d Author: Sergio Correia, Board of Governors of the Federal Reserve System
+d Support: email sergio.correia@@gmail.com
+d 
+f f\ftools.ado
+f f\ftools.mata
+f f\ftools.sthlp
+f f\fcollapse.ado
+f f\fcollapse.sthlp
+f f\fegen.ado
+f f\fegen_group.ado
+f f\fegen.sthlp
+f f\fisid.ado
+f f\fisid.sthlp
+f f\flevelsof.ado
+f f\flevelsof.sthlp
+f f\fmerge.ado
+f f\fmerge.sthlp
+f f\freshape.ado
+f f\fsort.ado
+f f\fsort.sthlp
+f f\ftab.ado
+f j\join.ado
+f j\join.sthlp
+f l\local_inlist.ado
+f l\local_inlist.sthlp
+f f\fcollapse_functions.mata
+f f\fcollapse_main.mata
+f f\ftools_type_aliases.mata
+f f\ftools.mata
+f f\ftools_common.mata
+f f\ftools_hash1.mata
+f f\ftools_main.mata
+f f\ftools_experimental.mata
+f f\ftools_plugin.mata
+f f\ftools_type_aliases.mata
+f m\ms_compile_mata.ado
+f m\ms_expand_varlist.ado
+f m\ms_fvstrip.ado
+f m\ms_fvstrip.sthlp
+f m\ms_fvunab.ado
+f m\ms_get_version.ado
+f m\ms_parse_absvars.ado
+f m\ms_parse_depvar.ado
+f m\ms_parse_varlist.ado
+f m\ms_parse_vce.ado
+f m\ms_add_comma.ado
+f p\parallel_map_template.do.ado
+f p\parallel_map.ado
+f p\parallel_map.sthlp
+e
+S http://fmwww.bc.edu/repec/bocode/r
+N reghdfe.pkg
+D  4 Dec 2026
+U 5
+d 'REGHDFE': module to perform linear or instrumental-variable regression absorbing any number of high-dimensional fixed effects
+d 
+d  reghdfe fits a linear or instrumental-variable regression
+d absorbing an arbitrary number of categorical factors and
+d factorial interactions Optionally, it saves the estimated fixed
+d effects.
+d 
+d KW: regression
+d KW: instrumental variables
+d KW: fixed effects
+d KW: high dimension fixed effects
+d 
+d Requires: Stata version 11.2 and ftools from SSC (q.v.)
+d 
+d Distribution-Date: 20260111
+d 
+d Author: Sergio Correia, Board of Governors of the Federal Reserve System
+d Support: email sergio.correia@@gmail.com
+d 
+d Author: Noah Constantine, Board of Governors of the Federal Reserve System
+d Support: email
+d 
+f r\reghdfe.ado
+f r\reghdfe.mata
+f r\reghdfe5.mata
+f r\reghdfe3.ado
+f r\reghdfe_p.ado
+f r\reghdfe3_p.ado
+f r\reghdfe5.ado
+f r\reghdfe5_p.ado
+f r\reghdfe_estat.ado
+f r\reghdfe3_estat.ado
+f r\reghdfe5_estat.ado
+f r\reghdfe5_parse.ado
+f r\reghdfe_footnote.ado
+f r\reghdfe3_footnote.ado
+f r\reghdfe5_footnote.ado
+f e\estfe.ado
+f r\reghdfe_header.ado
+f r\reghdfe5_header.ado
+f r\reghdfe5_parse.ado
+f r\reghdfe.sthlp
+f r\reghdfe3.sthlp
+f r\reghdfe5.sthlp
+f r\reghdfe.mata
+f r\reghdfe_programming.sthlp
+e
+S http://fmwww.bc.edu/repec/bocode/x
+N xtscc.pkg
+D  4 Dec 2026
+U 6
+d 'XTSCC': module to calculate robust standard errors for panels with cross-sectional dependence
+d 
+d  xtscc produces Driscoll and Kraay (Rev. Ec. Stat. 1998) standard
+d errors for coefficients  estimated by pooled OLS/WLS or
+d fixed-effects (within) regression.
+d 
+d KW:  robust standard errors
+d KW: panel
+d KW: cross-sectional dependence
+d KW: fixed effects
+d KW: pooled OLS
+d 
+d Requires: Stata version 9.2
+d 
+d Distribution-Date: 20180403
+d 
+d Author: Daniel Hoechle, University of Basel
+d Support: email  daniel.hoechle@@unibas.ch
+d 
+f x\xtscc.ado
+f x\xtscc_p.ado
+f x\xtscc.sthlp
+f x\xtscc_postestimation.hlp
+e
+S http://fmwww.bc.edu/repec/bocode/b
+N boottest.pkg
+D  4 Dec 2026
+U 7
+d 'BOOTTEST': module to provide fast execution of the wild bootstrap with null imposed
+d 
+d  boottest is a post-estimation command that offers fast execution
+d of the wild bootstrap (Wu 1986) with null imposed, as recommended
+d by Cameron, Gelbach, and Miller (2008) for estimates with
+d clustered standard errors and few clusters. It also performs the
+d “score bootstrap” (Kline and Santos 2012), which adapts the
+d wild approach to Maximum Likelihood estimators. Two wrappers,
+d waldtest and scoretest, give easy access to the classical Wald
+d (1943) and Rao (1948) score/Lagrange multiplier tests. boottest
+d works after regress, cnsreg, ivreg, ivregress, ivreg2 and most
+d Stata ML-based estimation commands. boottest offers inference
+d based on multi-way clustering after many Stata estimation
+d commands that do not otherwise support it. When bootstrapping, it
+d offers a choice of Rademacher, Mammen (1993), Webb (2014), and
+d standard normal weights. boottest requires Stata version 11.2 or
+d later and runs fastest in version 13 or later.
+d 
+d KW: wild bootstrap
+d KW: Cameron
+d KW: Gelbach
+d KW: Miller
+d KW: score bootstrap
+d KW: Rao LM test
+d KW: multi-way clustering
+d 
+d Requires: Stata version 13
+d 
+d Distribution-Date: 20261028
+d 
+d Author: David Roodman
+d Support: email david@@davidroodman.com
+d 
+f b\boottest.ado
+f b\boottest.mata
+f b\boottest.sthlp
+f b\boottest_1.ado
+f a\artest.ado
+f s\scoretest.ado
+f w\waldtest.ado
+f l\lboottest.mlib
+f b\boottest_project.toml
+f b\boottest_manifest.toml
+e
+S http://fmwww.bc.edu/repec/bocode/x
+N xtcd2.pkg
+D  4 Dec 2026
+U 8
+d 'XTCD2': module to test for weak cross sectional dependence
+d 
+d   xtcd2 tests residuals or a variable for weak cross sectional
+d dependence in a panel data model. The test is based on the test
+d outlined in Pesaran (Econometric Reviews, 2015). Under the null
+d the residuals or the variable are weakly cross sectional
+d dependent. The package supports balanced and unbalanced panels
+d and can be performed as a postestimation command.
+d 
+d KW:  panel data
+d KW: cross sectional dependence
+d KW: Pesaran
+d 
+d Requires: Stata version 14
+d 
+d Distribution-Date: 20230515
+d 
+d Author: Jan Ditzen, Free University of Bozen-Bolzano
+d Support: email  jan.ditzen@@unibz.it
+d 
+f x\xtcd2.ado
+f x\xtcd2.sthlp
+f x\xtset2.ado
+f x\xtset2.sthlp
+f x\xtdcce2_auxiliary.ado
+e
+S http://fmwww.bc.edu/repec/bocode/a
+N acreg.pkg
+D  4 Dec 2026
+U 9
+d 'ACREG': module to perform Arbitrary Correlation Regression
+d 
+d  acreg allows users to obtain coefficient standard errors
+d allowing for an arbitrarily flexible degree of correlation
+d structure; acreg stands for “arbitrary correlation
+d regression”. Specifically, when estimating a regression in a
+d spatial setting, the command allows errors to be correlated
+d within a circle around each observation, and the user specifies
+d the radius of that circle. Likewise, in a network regression
+d setting, the command allows errors to be correlated among
+d neighbors, or neighbors of neighbors, and the user specifies the
+d maximum degree up to which she suspects a correlation. The
+d command provides standard errors for models estimated with OLS or
+d 2SLS in cross-sectional, panel, or network settings.
+d 
+d KW: regression
+d KW: error correlation
+d KW: spatial regression
+d KW: IV
+d KW: 2SLS
+d 
+d Requires: Stata version 12 and ivreg2, ranktest, hdfe from SSC (q.v.)
+d 
+d Distribution-Date: 20201220
+d 
+d Author:  Fabrizio Colella, University of Lausanne, Switzerland
+d Support: email fabrizio.colella@@unil.ch
+d 
+d Author: Rafael Lalive, University of Lausanne, Switzerland
+d Support: email rafael.lalive@@unil.ch
+d 
+d Author:  Seyhun Sakalli, King's College London, UK
+d Support: email seyhun.sakalli@@kcl.ac.uk
+d 
+d Author:  Mathias Thoenig, University of Lausanne, Switzerland
+d Support: email mathias.thoenig@@unil.ch
+d 
+f a\acreg.ado
+f a\acreg.sthlp
+f a\acregpackcheck.ado
+e
+S http://fmwww.bc.edu/repec/bocode/h
+N hdfe.pkg
+D  4 Dec 2026
+U 10
+d 'HDFE': module to partial out variables with respect to a set of fixed effects
+d 
+d  hdfe will partial out a varlist with respect to a set of fixed
+d effects. It will either overwrite the dataset in memory, or
+d generate new variables.  hdfe is the underlying procedure for the
+d reghdfe module, which contains more details about the routine.
+d It can be used as a building block for any regression command
+d that wishes to include multiple high-dimensional fixed effects.
+d It is not a package intended for an end user, but for a package
+d developer.  The partialling out is done employing an extension of
+d the methodology of Guimaraes & Portugal (2010), described in
+d detail by Correia (2015, mimeo).  It generalizes the within
+d transformation thanks to an iterated application of the
+d Frisch-Waugh-Lovell theorem. For more details, see the Guimaraes
+d & Portugal paper, the help file, or  Guimaraes and Portugal
+d (2009).
+d 
+d KW: fixed effects
+d KW: high dimensional fixed effects
+d KW: absorb
+d KW: hdfe
+d KW: areg
+d KW: reghdfe
+d KW: within
+d 
+d Requires: Stata version 11.2
+d 
+d Distribution-Date: 20160806
+d 
+d Author: Sergio Correia, Duke University
+d Support: email sergio.correia@@duke.edu
+d 
+f h\hdfe.ado
+f h\hdfe.sthlp
+e
+S https://tdmize.github.io/data
+N cleanplots.pkg
+D  4 Dec 2026
+U 11
+d cleanplots - graphing scheme for clean default plots
+d Trenton D. Mize, Purdue University
+d Distribution-Date: 20261012
+f s\scheme-cleanplots.scheme
+f s\scheme-cleanplots2.scheme
+f s\scheme-cleanplots2r.scheme
+f s\scheme-cleanplots2v.scheme
+f s\scheme-cleanplots2vr.scheme
+f s\scheme-cleanplots3.scheme
+f s\scheme-cleanplots3r.scheme
+f s\scheme-cleanplots3v.scheme
+f s\scheme-cleanplots3vr.scheme
+f s\scheme-cleanplots4.scheme
+f s\scheme-cleanplots4r.scheme
+f s\scheme-cleanplots4v.scheme
+f s\scheme-cleanplots4vr.scheme
+f s\scheme-cleanplots5.scheme
+f s\scheme-cleanplots5r.scheme
+f s\scheme-cleanplots5v.scheme
+f s\scheme-cleanplots5vr.scheme
+f s\scheme-cleanplots6.scheme
+f s\scheme-cleanplots6r.scheme
+f s\scheme-cleanplots6v.scheme
+f s\scheme-cleanplots6vr.scheme
+f s\scheme-cleanplots7.scheme
+f s\scheme-cleanplots7r.scheme
+f s\scheme-cleanplots7v.scheme
+f s\scheme-cleanplots7vr.scheme
+f s\scheme-cleanplots8.scheme
+f s\scheme-cleanplots8r.scheme
+f s\scheme-cleanplots8v.scheme
+f s\scheme-cleanplots8vr.scheme
+f s\scheme-cleanplots9.scheme
+f s\scheme-cleanplots9r.scheme
+f s\scheme-cleanplots9v.scheme
+f s\scheme-cleanplots9vr.scheme
+f s\scheme-cleanplots10.scheme
+f s\scheme-cleanplots10r.scheme
+f s\scheme-cleanplots10v.scheme
+f s\scheme-cleanplots10vr.scheme
+f s\scheme-cleanplots11.scheme
+f s\scheme-cleanplots11r.scheme
+f s\scheme-cleanplots11v.scheme
+f s\scheme-cleanplots11vr.scheme
+f s\scheme-cleanplots12.scheme
+f s\scheme-cleanplots12r.scheme
+f s\scheme-cleanplots12v.scheme
+f s\scheme-cleanplots12vr.scheme
+f s\scheme-cleanplots13.scheme
+f s\scheme-cleanplots13r.scheme
+f s\scheme-cleanplots13v.scheme
+f s\scheme-cleanplots13vr.scheme
+f s\scheme-cleanplots14.scheme
+f s\scheme-cleanplots14r.scheme
+f s\scheme-cleanplots14v.scheme
+f s\scheme-cleanplots14vr.scheme
+f s\scheme-cleanplots15.scheme
+f s\scheme-cleanplots15r.scheme
+f s\scheme-cleanplots15v.scheme
+f s\scheme-cleanplots15vr.scheme
+f c\cleanplots.sthlp
+f c\colorpalette_cleanplots.ado
+f c\colorpalette_cleanplots3.ado
+f c\colorpalette_cleanplots3r.ado
+f c\colorpalette_cleanplots3v.ado
+f c\colorpalette_cleanplots3vr.ado
+f c\colorpalette_cleanplots4.ado
+f c\colorpalette_cleanplots4r.ado
+f c\colorpalette_cleanplots4v.ado
+f c\colorpalette_cleanplots4vr.ado
+f c\colorpalette_cleanplots5.ado
+f c\colorpalette_cleanplots5r.ado
+f c\colorpalette_cleanplots5v.ado
+f c\colorpalette_cleanplots5vr.ado
+f c\colorpalette_cleanplots6.ado
+f c\colorpalette_cleanplots6r.ado
+f c\colorpalette_cleanplots6v.ado
+f c\colorpalette_cleanplots6vr.ado
+f c\colorpalette_cleanplots7.ado
+f c\colorpalette_cleanplots7r.ado
+f c\colorpalette_cleanplots7v.ado
+f c\colorpalette_cleanplots7vr.ado
+f c\colorpalette_cleanplots9.ado
+f c\colorpalette_cleanplots9r.ado
+f c\colorpalette_cleanplots9v.ado
+f c\colorpalette_cleanplots9vr.ado
+f c\colorpalette_cleanplots15.ado
+f c\colorpalette_cleanplots15r.ado
+f c\colorpalette_cleanplots15v.ado
+f c\colorpalette_cleanplots15vr.ado
+f s\scheme-cleanplots_classic.scheme
+f c\colorpalette_cleanplots_classic.ado
+e
+S http://fmwww.bc.edu/repec/bocode/e
+N estout.pkg
+D  4 Dec 2026
+U 12
+d 'ESTOUT': module to make regression tables
+d 
+d  estout produces a table of regression results from one or
+d several models for use with spreadsheets, LaTeX, HTML, or a
+d word-processor table. eststo stores a quick copy of the active
+d estimation results for later tabulation. esttab is a wrapper for
+d estout. It displays a pretty looking publication-style regression
+d table without much typing. estadd adds additional results to the
+d e()-returns for one or several models previously fitted and
+d stored. This package subsumes the previously circulated esto,
+d esta, estadd,  and estadd_plus. An earlier version of estout is
+d available  as estout1.
+d 
+d KW: estimates
+d KW: LaTeX
+d KW: HTML
+d KW: word processor
+d KW: output
+d 
+d Requires: Stata version 8.2
+d 
+d Distribution-Date: 20261024
+d 
+d Author: Ben Jann, University of Bern
+d Support: email jann@@soz.unibe.ch
+d 
+f _\_eststo.ado
+f _\_eststo.hlp
+f e\estadd.ado
+f e\estadd.hlp
+f e\estout.ado
+f e\estout.hlp
+f e\eststo.ado
+f e\eststo.hlp
+f e\estpost.ado
+f e\estpost.hlp
+f e\esttab.ado
+f e\esttab.hlp
+e
+S http://fmwww.bc.edu/repec/bocode/r
+N require.pkg
+D  4 Dec 2026
+U 13
+d 'REQUIRE': module to ensure that installed packages have a minimum or exact version.
+d 
+d    Use require to help the reproductibility of your research, by
+d ensuring that people that run your code are using    compatible
+d versions of the packages you use (either minimum versions, of
+d exact versions).
+d 
+d KW: programming
+d KW: reproducibility
+d 
+d Requires: Stata version 14
+d 
+d Distribution-Date: 20230921
+d 
+d Author: Sergio Correia, Board of Governors of the Federal Reserve System
+d Support: email sergio.correia@@gmail.com
+d 
+d Author: Matthew P. Seay, Board of Governors of the Federal Reserve System
+d Support: email matt.seay@@frb.gov
+d 
+f r\require.ado
+f r\require.sthlp
+e
+S http://fmwww.bc.edu/repec/bocode/i
+N ivreg2.pkg
+D  4 Dec 2026
+U 14
+d 'IVREG2': module for extended instrumental variables/2SLS and GMM estimation
+d 
+d  ivreg2 provides extensions to Stata's official ivregress and
+d newey. Its main capabilities: two-step feasible GMM estimation;
+d continuously updated GMM estimation (CUE); LIML and k-class
+d estimation; automatic output of the Hansen-Sargan or
+d Anderson-Rubin statistic for overidentifying restrictions; C
+d statistic test of exogeneity of subsets of instruments (orthog()
+d option); kernel-based autocorrelation-consistent (AC) and
+d heteroskedastic and autocorrelation-consistent (HAC) estimation,
+d with user-specified choice of kernel; Cragg's "heteroskedastic
+d OLS" (HOLS) estimator; default reporting of large-sample
+d statistics (z and chi-squared rather than t and F); small option
+d to report small-sample statistics; first-stage regression
+d reported with F-test of excluded instruments and R-squared with
+d included instruments "partialled-out"; enhanced Kleibergen-Paap
+d and Cragg-Donald tests for weak instruments, redundancy of
+d instruments, significance of endogenous regressors; two-way
+d clustering of standard errors;  Kiefer and Driscoll-Kraay
+d standard errors. ivreg2 can also be used for ordinary least
+d squares (OLS) estimation using the same command syntax as Stata's
+d official regress and newey. New in this version: ivreg2 now
+d supports factor variables. This is version 4.1.11 of ivreg2,
+d updated from that published in Stata Journal, 5(4), requiring
+d Stata 11.2 or better. Stata 8.2/9.2/10.2 users may use this
+d routine, which will  automatically call ivreg28, ivreg29, or
+d ivreg210, respectively. These versions are now included in the
+d ivreg2 package. Stata 7 users may use the Stata Journal version
+d of ivreg2, accessible via net search ivreg2.
+d 
+d KW: instrumental variables
+d KW: Sargan test
+d KW: robust estimation
+d KW: orthogonality
+d KW: GMM
+d KW: Hansen's J
+d KW: heteroskedastic OLS
+d 
+d Requires: Stata version 11.2 and ranktest from SSC
+d 
+d Distribution-Date: 20240814
+d 
+d Author: Christopher F Baum, Boston College
+d Support: email baum@@bc.edu
+d 
+d Author: Mark E Schaffer, Heriot-Watt University
+d Support: email m.e.schaffer@@hw.ac.uk
+d 
+d Author: Steven Stillman, Free University of Bozen-Bolzano
+d Support: email  Steven.Stillman@@unibz.it
+d 
+f i\ivreg2.ado
+f i\ivreg2.sthlp
+f i\ivreg2_p.ado
+f l\livreg2.mlib
+f i\ivreg210.ado
+f i\ivreg210.sthlp
+f i\ivreg210_p.ado
+f i\ivreg29.ado
+f i\ivreg29.hlp
+f i\ivreg29_p.ado
+f i\ivreg29_cue.ado
+f i\ivreg28.ado
+f i\ivreg28.hlp
+f i\ivreg28_p.ado
+f i\ivreg28_cue.ado
+e
+S http://fmwww.bc.edu/repec/bocode/r
+N ranktest.pkg
+D  4 Dec 2026
+U 15
+d 'RANKTEST': module to test the rank of a matrix
+d 
+d  ranktest implements various tests for the rank of a matrix.
+d Tests of the rank of a matrix have many practical applications.
+d For example, in econometrics the requirement for identification
+d is the rank condition, which states that a particular matrix must
+d be of full column rank. Another example from econometrics
+d concerns cointegration in vector autoregressive (VAR) models; the
+d Johansen trace test is a test of a rank of a particular matrix.
+d The traditional test of the rank of a matrix for the standard
+d (stationary) case is the Anderson (1951) canonical correlations
+d test. If we denote one list of variables as Y and a second as Z,
+d and we calculate the squared canonical correlations between Y and
+d Z, the LM form of the Anderson test, where the null hypothesis is
+d that the matrix of correlations or regression parameters B
+d between Y and Z has rank(B)=r, is N times the sum of the r+1
+d largest squared canonical correlations. A large test statistic
+d and rejection of the null indicates that the matrix has rank at
+d least r+1. The Cragg-Donald (1993) statistic is a closely related
+d Wald test for the rank of a matrix. The standard versions of
+d these tests require the assumption that the covariance matrix has
+d a Kronecker form; when this is not so, e.g., when disturbances
+d are heteroskedastic or autocorrelated, the test statistics are no
+d longer valid. ranktest implements various generalizations of
+d these tests - Kleibergen-Paap, Cragg-Donald, and J-type 2-step
+d GMM and CUE GMM tests - to the case of a non-Kronecker covariance
+d matrix. The implementation in ranktest will calculate test
+d statistics that are robust to various forms of
+d heteroskedasticity, autocorrelation, and clustering.
+d 
+d KW: matrix
+d KW: rank
+d KW: collinearity
+d KW: cointegration
+d 
+d Requires: Stata version 12 (version 9.2 for ranktest9, version 11 for ranktest11)
+d 
+d Distribution-Date: 20200929
+d 
+d Author: Frank Kleibergen, Brown University
+d Support: email  Frank_Kleibergen@@brown.edu
+d 
+d Author: Mark E Schaffer, Heriot-Watt University
+d Support: email m.e.schaffer@@hw.ac.uk
+d 
+d Author: Frank Windmeijer, University of Oxford
+d Support: email frank.windmeijer@@stats.ox.ac.uk
+d 
+f r\ranktest.ado
+f r\ranktest9.ado
+f r\ranktest11.ado
+f r\ranktest.sthlp
+f r\ranktest11.sthlp
+f l\livreg2.mlib
+e

@@ -1,0 +1,517 @@
+// cleanplots Graphing Scheme //
+* Trenton D. Mize
+* 2018-09-16
+*! cleanplots v1.0.6 Trenton Mize 2026-07-14
+
+* Graphing scheme with colors and other tweaks for common graphs
+* Particularly designed for easier and better default plots of 
+* predictions and marginal effects
+* Many option are based on the excellent plotplain scheme (Bischof 2017)
+
+* NOTE: "help scheme entries" for what each command does
+
+* v1.0.4 - p4 gray lightened gs7 -> gs9 so p1 (red) and p4 are
+*			distinguishable in black & white; line patterns extended to
+*			shortdash (p5-p6) and longdash (p7-p8) so same-pattern pairs
+*			always differ strongly in lightness; p10 lightened to
+*			lavender*.35 for better colorblind separation from p2 and p8;
+*			legend moved to the 3 o'clock position (right, centered);
+*			fixes p9 color typo
+* v1.0.5 - plot slots 11-15 now recycle the cleanplots colors (11-15
+*			repeat colors 1-5, and their bar versions) with distinct
+*			line patterns and marker symbols, instead of falling back
+*			to Stata's factory defaults
+* v1.0.6 - axis lines and ticks lightened (gs10 -> gs13) and axis
+*			lines thinned (medthin -> thin) for a less invasive frame;
+*			dotted gs10 gridlines unchanged
+* v1.0.3 - Moves around colors in first 5, and adds some new ones after, for
+*			better distinguishment
+
+#include s1color
+
+// Legend outside in lower right corner
+* 1 column; short signatures; no frame
+clockdir legend_position     3
+numstyle legend_cols         1
+numstyle legend_rows         0
+gsize legend_key_xsize       5
+
+yesno legend_col_first       no
+yesno legend_row_first       yes
+
+margin axis_title small
+
+graphsize x 6
+
+// Sizes of titles, etc.
+gsize                 medsmall
+gsize gap             tiny
+gsize text            medsmall
+gsize body            medsmall
+gsize small_body      small
+gsize heading         medium
+gsize subheading      medsmall
+gsize axis_title      medsmall
+gsize matrix_label    large
+gsize label           medsmall     
+gsize small_label     small     
+gsize matrix_marklbl  small     
+gsize key_label       small     
+gsize note            small
+gsize star            medsmall
+gsize text_option     medsmall     
+gsize dot_rectangle   third_tiny
+gsize axis_space      half_tiny
+gsize axis_title_gap  minuscule
+gsize tick            tiny
+gsize minortick       half_tiny
+* gsize minortick       .55
+gsize tickgap         half_tiny
+gsize notickgap       tiny
+gsize tick_label      small
+gsize tick_biglabel   medsmall
+gsize minortick_label vsmall
+gsize filled_text     medsmall
+gsize reverse_big     large
+gsize alternate_gap   zero
+gsize title_gap       vsmall
+gsize key_gap         vsmall
+gsize key_linespace   vsmall
+gsize star_gap        minuscule
+gsize legend_colgap   vsmall
+gsize label_gap       half_tiny
+gsize matrix_mlblgap  half_tiny
+gsize barlabel_gap    tiny
+
+gsize legend_row_gap    	tiny
+gsize legend_key_gap    	vsmall
+gsize legend_key_ysize  	vsmall
+
+gsize zyx2legend_key_gap    tiny
+gsize zyx2legend_key_xsize  vhuge
+gsize zyx2rowgap            zero
+
+* gsize clegend_width     huge
+* gsize clegend_height    zero
+
+gsize pie_explode       	medium
+gsize pielabel_gap      	zero
+
+gsize sts_risktable_space 	third_tiny
+gsize sts_risktable_tgap  	zero
+gsize sts_risktable_lgap  	zero
+gsize sts_risk_label      	medsmall
+gsize sts_risk_title      	medsmall
+gsize sts_risk_tick       	zero
+
+linestyle  legend			none
+linestyle  plotregion		none
+anglestyle vertical_tick	horizontal
+
+linewidth xyline       		medthin
+linewidth histogram    		vthin
+linewidth bar          		vthin
+
+linewidth p                 medium
+linewidth axisline          thin   
+linewidth tick              thin
+linewidth minortick         thin
+linewidth background        thin
+linewidth foreground        thin
+linewidth major_grid        thin
+linewidth minor_grid        thin
+linewidth refmarker         vthin
+linewidth matrixmark        vthin
+linewidth dots              thin
+linewidth dot_line          thin
+linewidth dot_area          thin
+linewidth dotmark           thin
+linewidth plotregion        vthin
+linewidth legend            vthin
+linewidth pie               vthin
+linewidth reverse_big       vthin
+linewidth sunflower         vthin
+linewidth matrix_plotregion vthin
+linewidth text_option       vthin
+linewidth ci                thin
+linewidth ci2               thin
+linewidth ci_area           thin
+linewidth ci2_area          thin
+linewidth pbar              thin
+linewidth p1bar             thin
+linewidth p2bar             thin
+linewidth p3bar             thin
+linewidth p4bar             thin
+linewidth p5bar             thin
+linewidth p6bar             thin
+linewidth p7bar             thin
+linewidth p8bar             thin
+linewidth p9bar             thin
+linewidth p10bar            thin
+linewidth p11bar            thin
+linewidth p12bar            thin
+linewidth p13bar            thin
+linewidth p14bar            thin
+linewidth p15bar            thin
+linewidth pline             medium
+linewidth p1line            medium
+linewidth p2line            medium
+linewidth p3line            medium
+linewidth p4line            medium
+linewidth p5line            medium
+linewidth p6line            medium
+linewidth p7line            medium
+linewidth p8line            medium
+linewidth p9line            medium
+linewidth p10line           medium
+linewidth p11line           medium
+linewidth p12line           medium
+linewidth p13line           medium
+linewidth p14line         	medium
+linewidth p15line         	medium
+linewidth rline 	      	medium
+linewidth p1lineplot  		medium
+linewidth p2lineplot  		medium
+linewidth p3lineplot  		medium
+linewidth p4lineplot  		medium
+linewidth p5lineplot  		medium
+linewidth p6lineplot  		medium
+linewidth p7lineplot 		medium
+linewidth p8lineplot  		medium
+linewidth p9lineplot  		medium
+linewidth p10lineplot 		medium
+linewidth p11lineplot 		medium
+linewidth p12lineplot 		medium
+linewidth p13lineplot 		medium
+linewidth p14lineplot 		medium
+linewidth p15lineplot 		medium
+
+linewidth small 			small
+linewidth histogram    		thin
+linewidth bar          		thin
+
+linewidth refline      		medthin
+
+intensity ci_area    		inten30
+
+yesno draw_minor_vgrid  	yes
+yesno draw_minor_hgrid  	yes
+
+symbolsize         			medsmall
+symbolsize p       			medsmall
+
+* Default symbol shapes
+symbol p1     				smcircle_hollow
+symbol p2     				smcircle
+symbol p3     				smsquare_hollow
+symbol p4     				smsquare
+symbol p5     				smtriangle_hollow
+symbol p6     				smtriangle
+symbol p7     				smdiamond_hollow
+symbol p8     				smdiamond
+symbol p9     				plus
+symbol p10    				plus
+symbol p11    				x
+symbol p12    				x
+
+
+linepattern p1lineplot  	solid
+linepattern p2lineplot  	solid
+linepattern p3lineplot  	dash
+linepattern p4lineplot  	dash
+linepattern p5lineplot  	shortdash
+linepattern p6lineplot  	shortdash
+linepattern p7lineplot  	longdash
+linepattern p8lineplot  	longdash
+linepattern p9lineplot  	solid
+linepattern p10lineplot 	solid
+linepattern p11lineplot 	dash
+linepattern p12lineplot 	dash
+
+
+linepattern p1line  		solid
+linepattern p2line  		solid
+linepattern p3line  		dash
+linepattern p4line  		dash
+linepattern p5line  		shortdash
+linepattern p6line  		shortdash
+linepattern p7line  		longdash
+linepattern p8line  		longdash
+linepattern p9line  		solid
+linepattern p10line 		solid
+linepattern p11line 		dash
+linepattern p12line 		dash
+
+
+linepattern xyline      	shortdash 	
+linepattern ci          	dash
+linepattern ci_area     	solid
+
+linepattern grid        	dot
+linepattern major_grid  	dot
+linepattern minor_grid  	dot
+
+yesno extend_axes_low       no
+yesno extend_axes_high      no
+yesno extend_axes_full_low  no
+yesno extend_axes_full_high no
+
+
+// Colors // 
+
+* White background for all plots
+color background             white
+
+* Default for all other non-specified objects
+* NOTE: CIs in marginsplot is based on this
+color p1					red*1.2
+color p2 					eltblue*.9
+color p3 					black
+color p4 					gs9
+color p5					purple*1.1
+color p6					pink*.3
+color p7					navy*1.3
+color p8					gs12
+color p9					gs4
+color p10					lavender*.35
+
+* Default for lines (matching the symbols)
+color p1line				red*1.2
+color p2line				eltblue*.9
+color p3line				black
+color p4line				gs9
+color p5line 				purple*1.1
+color p6line 				pink*.3
+color p7line 				navy*1.3
+color p8line 				gs12
+color p9line 				gs4
+color p10line 				lavender*.35
+
+color p1lineplot			red*1.2
+color p2lineplot			eltblue*.9
+color p3lineplot			black
+color p4lineplot			gs9
+color p5lineplot 			purple*1.1
+color p6lineplot			pink*.3
+color p7lineplot 			navy*1.3
+color p8lineplot 			gs12
+color p9lineplot 			gs4
+color p10lineplot 			lavender*.35
+
+color p1markline			red*1.2
+color p2markline			eltblue*.9
+color p3markline			black
+color p4markline			gs9
+color p5markline 			purple*1.1
+color p6markline			pink*.3
+color p7markline 			navy*1.3
+color p8markline 			gs12
+color p9markline 			gs4
+color p10markline 			lavender*.35
+
+* Bar charts
+color p1bar					red
+color p2bar					eltblue*.7
+color p3bar					black*.9
+color p4bar					gs9
+color p5bar					purple*.9
+color p6bar					pink*.2
+color p7bar					navy*1.1
+color p8bar					gs12
+color p9bar					gs6
+color p10bar				lavender*.3
+
+color p1barline				red
+color p2barline				eltblue*.7
+color p3barline				black*.9
+color p4barline				gs9
+color p5barline				purple*.9
+color p6barline				pink*.2
+color p7barline				navy*1.1
+color p8barline				gs12
+color p9barline				gs6
+color p10barline			lavender*.3
+
+
+* Confidence Intervals and other rarea plots
+color parea					gs13
+color parealine				gs13
+
+* Area plots
+color p1area				red
+color p2area				eltblue*.7
+color p3area				black*.9
+color p4area				gs9
+color p5area				purple*.9
+color p6area				pink*.2
+color p7area				navy*1.1
+color p8area				gs12
+color p9area				gs6
+color p10area				lavender*.3
+
+color p1arealine			red
+color p2arealine			eltblue*.7
+color p3arealine			black*.9
+color p4arealine			gs9
+color p5arealine			purple*.9
+color p6arealine			pink*.2
+color p7arealine			navy*1.1
+color p8arealine			gs12
+color p9arealine			gs6
+color p10arealine			lavender*.3
+
+* Pie slices
+color p1pie					red
+color p2pie					eltblue*.7
+color p3pie					black*.9
+color p4pie					gs9
+color p5pie					purple*.9
+color p6pie					pink*.2
+color p7pie					navy*1.1
+color p8pie					gs12
+color p9pie					gs6
+color p10pie				lavender*.3
+
+
+* Fade out bar charts and histograms into lighther palette because
+* so much ink
+intensity bar 				70
+intensity histogram         70
+
+* Confidence Intervals
+color ci_line      			gs13
+color ci_arealine  			gs13
+color ci_area      			gs13
+color ci_symbol    			gs13
+color ci2_line     			gs13
+color ci2_arealine 			gs13
+color ci2_area     			gs13
+color ci2_symbol   			gs13
+
+* Histograms
+color histogram 			none
+color histogram_line		black
+
+color xyline 				gs7
+color tick         			gs13
+color minortick    			gs13
+
+color grid                  gs10
+color major_grid            gs10
+color minor_grid            gs10
+color axisline     			gs13
+
+color matrix         		gs6    
+color matrixmarkline 		gs6    
+color refmarker      		gs11
+color refmarkline    		black
+color histogram      		gs8
+color histback       		gs10
+color histogram_line 		black
+
+* Gridlines
+yesno draw_major_grid       	no
+yesno draw_minor_grid       	no
+yesno draw_majornl_grid     	no
+yesno draw_minornl_grid     	no
+yesno draw_major_hgrid      	yes
+yesno draw_minor_hgrid      	no
+yesno draw_majornl_hgrid    	no
+yesno draw_minornl_hgrid    	no
+yesno draw_major_vgrid      	yes
+yesno draw_minor_vgrid      	no
+yesno draw_majornl_vgrid    	no
+yesno draw_minornl_vgrid    	no
+yesno draw_major_nl_vgrid   	no
+yesno draw_minor_nl_vgrid   	no
+yesno draw_majornl_nl_vgrid 	no
+yesno draw_minornl_nl_vgrid 	no
+yesno draw_major_nl_hgrid   	no
+yesno draw_minor_nl_hgrid   	no
+yesno draw_majornl_nl_hgrid 	no
+yesno draw_minornl_nl_hgrid 	no
+yesno draw_major_nt_vgrid   	no
+yesno draw_minor_nt_vgrid   	no
+yesno draw_majornl_nt_vgrid 	no
+yesno draw_minornl_nt_vgrid 	no
+yesno draw_major_nt_hgrid   	no
+yesno draw_minor_nt_hgrid   	no
+yesno draw_majornl_nt_hgrid 	no
+yesno draw_minornl_nt_hgrid 	no
+yesno draw_major_nlt_vgrid  	no
+yesno draw_minor_nlt_vgrid  	no
+yesno draw_majornl_nlt_vgrid 	no
+yesno draw_minornl_nlt_vgrid 	no
+yesno draw_major_nlt_hgrid   	no
+yesno draw_minor_nlt_hgrid   	no
+yesno draw_majornl_nlt_hgrid 	no
+yesno draw_minornl_nlt_hgrid 	no
+yesno extend_grid_low        	yes
+yesno extend_grid_high       	yes
+yesno extend_minorgrid_low   	yes
+yesno extend_minorgrid_high 	yes
+yesno extend_majorgrid_low   	yes
+yesno extend_majorgrid_high  	yes
+yesno grid_draw_min          	no
+yesno grid_draw_max          	no
+yesno grid_force_nomin       	no
+yesno grid_force_nomax       	no
+
+* Textboxes
+color box           		gs15
+color textbox       		gs15
+color mat_label_box 		gs15
+
+
+* ---------------------------------------------------------------------
+* Plot slots 11-15: recycle cleanplots colors 1-5 (Stata's plot cycle
+* runs to 15). Line patterns and marker symbols differ from slots 1-5,
+* so recycled slots never share both color and pattern/symbol.
+* ---------------------------------------------------------------------
+
+color p11					red*1.2
+color p12					eltblue*.9
+color p13					black
+color p14					gs9
+color p15					purple*1.1
+
+color p11line				red*1.2
+color p12line				eltblue*.9
+color p13line				black
+color p14line				gs9
+color p15line				purple*1.1
+
+color p11lineplot			red*1.2
+color p12lineplot			eltblue*.9
+color p13lineplot			black
+color p14lineplot			gs9
+color p15lineplot			purple*1.1
+
+color p11markline			red*1.2
+color p12markline			eltblue*.9
+color p13markline			black
+color p14markline			gs9
+color p15markline			purple*1.1
+
+color p11bar				red
+color p12bar				eltblue*.7
+color p13bar				black*.9
+color p14bar				gs9
+color p15bar				purple*.9
+
+color p11barline			red
+color p12barline			eltblue*.7
+color p13barline			black*.9
+color p14barline			gs9
+color p15barline			purple*.9
+
+symbol p13					smplus
+symbol p14					circle_hollow
+symbol p15					square_hollow
+
+linepattern p13line			dash_dot
+linepattern p14line			longdash_dot
+linepattern p15line			"-.."
+linepattern p13lineplot		dash_dot
+linepattern p14lineplot		longdash_dot
+linepattern p15lineplot		"-.."

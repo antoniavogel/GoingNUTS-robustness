@@ -5,7 +5,7 @@ ssc install reghdfe
 
 **************** Local Projections with Difference in Difference (Main analysis and sectoral analysis)
 
-use "$github_path/Final_data.dta", clear
+use "C:/Users/anton/Documents/GitHub/GoingNUTS/Final_data.dta", clear
 
 /*
 %%%%%%%%%%%%%%%%%%%%%%%%%%%% Main ANALYSIS %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
