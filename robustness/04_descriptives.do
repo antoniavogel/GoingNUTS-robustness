@@ -1,5 +1,9 @@
-*******************************************************************************
-*  04_descriptives.do  -  serial and spatial correlation (descriptive part)
+set more off
+capture log close
+log using "$output/04_descriptives.log", replace text
+
+****************************************************************************
+*  04_descriptives.do: serial and spatial correlation (descriptive part)
 *
 *  1.0 Sample                1.4 What the clean-control rule throws away
 *  1.1 Events over time      1.5 Spatial clustering of the events
@@ -8,17 +12,13 @@
 *
 *  Output: $output/04_descriptives.log, D1/D2 graphs,
 *          $output/schoetz_correlation_table.csv
-*******************************************************************************
-
-capture log close
-log using "$output/04_descriptives.log", replace text
+****************************************************************************
 
 include "$robust/03_setup.do"
 
-
-*******************************************************************************
+****************************************************************************
 * PART 1  Descriptives
-*******************************************************************************
+****************************************************************************
 
 di as res _n(2) "======================  PART 1: DESCRIPTIVES  ======================"
 
@@ -29,7 +29,12 @@ local Nall = r(N)
 count if !has_climate & insample
 di as txt "Region-years without climate data (coded as 'no event' in the paper): " r(N) " of " `Nall'
 
-* ---- 1.1 Event frequency over time (common shocks / spatial clustering) ---
+* region-years in 1995-2022 without GDP (drop out of all regressions)
+count if missing(output) & insample
+tab Territory_ID if missing(output) & insample
+tab year if missing(output) & insample
+
+* ---- 1.1 Event frequency over time (common shocks / spatial clustering) --
 preserve
 keep if has_climate
 collapse (mean) hz_heatwave hz_floods hz_droughts, by(year)
@@ -38,7 +43,7 @@ twoway (line hz_heatwave year, lcolor(red)) ///
        (line hz_droughts year, lcolor(orange)), ///
        ytitle("share of NUTS3 regions hit") xtitle("") ///
        legend(order(1 "Heatwave" 2 "Flood" 3 "Drought") rows(1) pos(6)) ///
-       title("D1  Share of regions with an event, by year", size(medium)) ///
+	   xline(1998.5, lcolor(gs8) lpattern(dash)) ///
        graphregion(color(white))
 graph export "$output/descriptives/D1_event_share_by_year.png", replace
 restore
@@ -79,6 +84,28 @@ local n0 = r(N)
 qui count if treat==0 & has_climate & CCS_`post_window'==1 & CCS_m`pre_window'==1
 di as txt "No-event region-years kept as clean controls: " r(N) " of " `n0'
 
+* ---- Comparison with the paper (275 heatwaves, 316 floods, 326 droughts) -
+foreach z of local hazards {
+    di as res _n "`z'"
+    * (1) clean events (authors' rule) without outcome data, e.g. the restored region-years
+    count if clean_paper_`z'==1 & missing(output)
+    * (2) clean events in 1995-1998 (no lagged GDP -> never in the regression)
+    count if clean_paper_`z'==1 & year < 1999
+    * (3) clean events that actually enter the h = 0 regression (authors' rule)
+    local condP ((treat==1 & hz_`z'==1) | treat==0) & CCSP_`post_window'==1 & CCSP_m`pre_window'==1 & insample
+    qui reghdfe D0output treat L1_output L2_output L3_output L4_output `ctrl_`z'' if `condP', absorb(year ID_var)
+    count if e(sample) & treat==1
+}
+
+foreach z of local hazards {
+    local condP ((treat==1 & hz_`z'==1) | treat==0) & CCSP_`post_window'==1 & CCSP_m`pre_window'==1 & insample
+    qui reghdfe D0output treat L1_output L2_output L3_output L4_output `ctrl_`z'' if `condP', absorb(year ID_var)
+    di as res _n "`z'"
+    count if e(sample) & treat==1                       // clean events in the regression (authors' rule)
+    count if e(sample) & treat==1 & clean_`z'==0        // ... not clean with the full history
+    count if e(sample) & treat==0 & !(CCS_`post_window'==1 & CCS_m`pre_window'==1)  // controls not clean with the full history
+}
+
 * Is the selection of clean events related to climate zone or income?
 foreach z of local hazards {
     di as res _n "`z': events by baseline climate, all vs. clean (column %)"
@@ -102,68 +129,121 @@ foreach z of local hazards {
         legend(order(1 "all events" 2 "clean events used by the authors" ///
                      3 "clean events, full history checked") rows(1) size(small) pos(6)) ///
         ytitle("number of NUTS3 regions") xtitle("") ///
-        title("D2  `z': all vs. clean events", size(medium)) graphregion(color(white))
+		xline(1998.5, lcolor(gs8) lpattern(dash)) 
     graph export "$output/descriptives/D2_clean_events_`z'.png", replace
 }
 restore
 
+
 * ---- 1.5 Spatial correlation of events ----------------------------------
-* (a) Share of the variance of the event dummy explained by group-year means.
-*     Finer groups explain more mechanically; compare with the ICC in (b).
-* (b) Intra-class correlation within country-year / NUTS1-year / NUTS2-year
-*     after removing the EU-wide year mean (i.e. what year FE do NOT absorb).
+* Question: are events correlated across regions in the same year beyond the
+* EU-wide common shock that year FE remove? If yes, NUTS3 clustering treats
+* correlated observations as independent and understates the SEs.
+* (a) "R2 of means": share of the variance of the event dummy explained by
+*     the mean within year / country-year / NUTS1-year / NUTS2-year.
+*     Finer groups explain more mechanically (fewer regions per group).
+* (b) "ICC net of year": intra-class correlation of the event dummy within
+*     the group, after removing the EU-wide year mean, i.e. the part that
+*     year FE do NOT absorb.
+* (c) Regression of a region's own event on the share of its neighbours
+*     with the same event in the same year, with region and year FE.
+
 foreach z of local hazards {
     di as res _n "---- `z': spatial clustering of events ----"
+
+    * total variance of the event dummy (denominator of the R2)
     qui sum hz_`z' if has_climate
     local v0 = r(Var)
+
+    * remove the EU-wide year mean: _r is the variation that year FE leave
     bysort year: egen _ym = mean(hz_`z') if has_climate
     gen _r = hz_`z' - _ym
+
     di as txt %14s "grouping" %12s "R2 of means" %18s "ICC net of year"
     foreach g in year ctry_year nuts1_year nuts2_year {
+
+        * (a) deviation from the group mean; R2 = 1 - remaining variance /
+        *     total variance = share explained by the group means
         bysort `g': egen _m = mean(hz_`z') if has_climate
         gen _e = hz_`z' - _m
         qui sum _e if has_climate
         local r2 = 1 - r(Var)/`v0'
+
+        * (b) ICC of the year-demeaned events within the group (loneway:
+        *     one-way ANOVA; r(rho) = between-group share of the variance,
+        *     corrected for group size). Not defined for the year itself,
+        *     since _r has mean zero in every year by construction.
         if "`g'" != "year" {
             qui loneway _r `g' if has_climate
             local icc = r(rho)
         }
         else local icc = .
+
         di as txt %14s "`g'" %12.3f `r2' %18.3f `icc'
         drop _m _e
     }
     drop _ym _r
+
+    * (c) nb2_ / nbc_: share of the OTHER NUTS3 regions in the same NUTS2 /
+    *     country with the same event in the same year (built in 03_setup).
+    *     A coefficient near 1 on nb2_ means: if all neighbours are hit, the
+    *     region is almost certainly hit too.
     di as txt "Own event on neighbours' events (other NUTS3 in same NUTS2 / country), region and year FE"
     reghdfe hz_`z' nb2_`z' nbc_`z' if has_climate, absorb(ID_var year) vce(cluster ID_var)
 }
 
-* ---- 1.6 Residuals of the paper's LP-DiD: serial and spatial correlation ---
-* Serial: overlapping horizons make residuals MA(h) by construction. Clustering
-*         by NUTS3 already handles any within-region serial correlation.
-* Spatial: this is what NUTS3 clustering does NOT handle. Pesaran CD test and
-*          ICC of residuals within country-year / NUTS2-year (year FE removed).
+* ---- 1.6 Residuals of paper's LP-DiD: serial and spatial correlation ---
+
+* run paper's LP-DiD, save residuals and run two checks
 foreach z of local hazards {
     foreach h in 0 `post_window' {
         di as res _n "---- Residuals: `z', output, h = `h' ----"
+		
+		* paper's specification, _res stores residuals for estimation sample
         capture drop _res
-        qui reghdfe D`h'output treat L1_output L2_output L3_output L4_output `ctrl_`z'' ///
-            if `cond_`z'', absorb(year ID_var) vce(cluster ID_var) residuals(_res)
+        qui reghdfe D`h'output treat L1_output L2_output L3_output ///
+			L4_output `ctrl_`z'' if `cond_`z'', ///
+			absorb(year ID_var) vce(cluster ID_var) residuals(_res)
+		
+		* serial correlation: regress residual on its own lag, 
+		* uses only regions with two consecutive clean years, hence smaller N
         di as txt "AR(1) of residuals within region"
-        sort ID_var year                 // bysort/loneway above changed the sort order
-        reg _res L._res, cluster(ID_var)
-        di as txt "Pesaran CD test of cross-sectional dependence"
-        capture noisily xtcd2 _res
-        qui loneway _res ctry_year
+        sort ID_var year // bysort/loneway above changed the sort order
+        reg _res L._res, cluster(ID_var) // AR(1) of residuals within region
+		
+		
+		* spatial correlation: share of resid variance common to all regions:
+        qui loneway _res ctry_year // in same country-year
         di as txt "ICC of residuals within country-year: " %6.3f r(rho)
-        qui loneway _res nuts2_year
+        qui loneway _res nuts2_year // in same NUTS2-year
         di as txt "ICC of residuals within NUTS2-year:   " %6.3f r(rho)
     }
 }
 capture drop _res
 sort ID_var year
 
-* ---- 1.7 Correlation table a la Schoetz (2025, Nature, Matters Arising) -----
-* Same approach as 03a-residual-correlation-new.do:
+* After country x year FE: is there correlation left within NUTS2-year?
+foreach z of local hazards {
+    di as res _n "---- `z': correlation left after country x year FE ----"
+    * residuals of the LP-DiD with country x year FE (h = 0 and h = 4)
+    foreach h in 0 `post_window' {
+        capture drop _rescy
+        qui reghdfe D`h'output treat L1_output L2_output L3_output L4_output `ctrl_`z'' ///
+            if `cond_`z'', absorb(ctry_year ID_var) residuals(_rescy)
+        qui loneway _rescy nuts2_year
+        di as txt "h = `h': ICC of residuals within NUTS2-year: " %6.3f r(rho)
+    }
+    * events net of the country-year mean
+    capture drop _m _r
+    bysort ctry_year: egen _m = mean(hz_`z') if has_climate
+    gen _r = hz_`z' - _m
+    qui loneway _r nuts2_year if has_climate
+    di as txt "ICC of events within NUTS2-year, net of country-year: " %6.3f r(rho)
+    drop _m _r _rescy
+}
+sort ID_var year
+
+* ---- 1.7 Correlation table a la Schoetz (2025, Nature, Matters Arising) --
 * Spatial rows: for each pair of regions, correlation of their time series
 *   (over years); mean, Q25, Q75 within groups of pairs (country / NUTS1 /
 *   NUTS2 membership, distance bands from the NUTS3 centroids).
@@ -336,6 +416,6 @@ order variable group
 export delimited using "$output/descriptives/schoetz_correlation_table.csv", replace
 restore
 sort ID_var year
-
+*/
 
 log close

@@ -1,56 +1,102 @@
-* NEW: region-specific SPI, no year filter at end
-
+* AV: region-specific SPI, missing-data checks, no year filter at end
+* AV marks every command that differs from the authors' prepare_data.do.
+* Lines that differ only in formatting (spacing, g/gen) are not marked.
+capture log close   // AV
+log using "$output/01_prepare_data_local.log", replace text   // AV
 ********************** Prepare the Data
 **** Required STATA Packages 
-ssc install tsspell
 ssc install gammafit
-ssc install fillmissing
+ssc install fillmissing   // AV
+* AV: the authors' 'ssc install tsspell' is removed (tsspell is no longer used)
 
 ********************** AV: region-specific SPI
-* The authors fit ONE gamma distribution to all regions and months together
-* (gammafit below). The standard SPI (McKee et al. 1993; WMO 2012) fits the
-* distribution separately for each location and calendar month (or season),
-* so that "extremely wet" means extreme for that place and time of year.
+* The authors fit ONE gamma distribution to all regions and months together.
+* The standard SPI (McKee et al. 1993; WMO 2012) fits the distribution
+* separately for each location and calendar month (or season), on a fixed
+* reference period (operational products such as EDO and ERA5-Drought use
+* 1991-2020), and applies it to all years.
 * spi_regional does this for every group (e.g. region x calendar month):
 *   - gamma parameters by Thom's (1958) maximum-likelihood approximation,
 *     the estimator used in the original SPI;
 *   - zeros handled with the usual mixed distribution H = q + (1-q) G;
 *   - SPI = invnormal(H), with H kept away from 0 and 1 so that very extreme
 *     values give a large SPI instead of a missing value.
-* Usage: spi_regional <variable> <group variable> <new SPI variable>
-capture program drop spi_regional
+* Usage: spi_regional <variable> <group variable> <new SPI variable> <reference condition> <min positive obs>
+*   Reference period example: inrange(year,1991,2020). The minimum positive
+*   reference count is set below (default 10); groups that fail are listed in the log.
+* AV: the whole program spi_regional is new (every line down to 'end')
+capture program drop spi_regional   // AV
 program define spi_regional
-    args x group newvar
-    tempvar pos lnx m lm A a b nall npos q G H
+    * Arguments: x group newvar reference_condition minimum_positive_obs
+    args x group newvar ref minpos
+    if `"`ref'"' == "" local ref 1
+    if `"`minpos'"' == "" local minpos 10
+
+    * Diagnostics are kept in the active dataset so failed groups can be reported.
+    local nposvar    `newvar'_npos
+    local nrefvar    `newvar'_nref
+    local minfailvar `newvar'_minfail
+    local fitfailvar `newvar'_fitfail
+
+    tempvar inref pos obsref lnx m lm A a b nall npos q G H
+    gen byte `inref' = (`ref')
     gen byte `pos' = (`x' > 0) & !missing(`x')
-    gen double `lnx' = ln(`x') if `pos'
-    bysort `group': egen double `m'  = mean(cond(`pos', `x', .))
+    gen byte `obsref' = !missing(`x') & `inref'
+    gen double `lnx' = ln(`x') if `pos' & `inref'
+
+    * Fit the gamma distribution using positive observations in the reference period.
+    bysort `group': egen double `m'  = mean(cond(`pos' & `inref', `x', .))
     bysort `group': egen double `lm' = mean(`lnx')
-    gen double `A' = ln(`m') - `lm'
-    gen double `a' = (1 + sqrt(1 + 4*`A'/3)) / (4*`A')       // shape
-    gen double `b' = `m' / `a'                                 // scale
-    bysort `group': egen `nall' = count(`x')
-    bysort `group': egen `npos' = total(`pos')
-    gen double `q' = 1 - `npos'/`nall'                         // share of zeros
-    gen double `G' = gammap(`a', `x'/`b') if `pos'
-    replace `G' = 0 if `x' == 0
-    gen double `H' = `q' + (1 - `q')*`G'
+    bysort `group': egen long `nall' = total(`obsref')
+    bysort `group': egen long `npos' = total(`pos' & `inref')
+
+    * Zero probability in the reference period: q = 1 - n_positive / n_observed.
+    gen double `q' = 1 - `npos'/`nall' if !missing(`nall') & `nall' > 0
+
+    * Thom shape approximation and corresponding scale parameter.
+    gen double `A' = ln(`m') - `lm' if `m' > 0 & !missing(`m', `lm')
+    gen double `a' = (1 + sqrt(1 + 4*`A'/3)) / (4*`A') ///
+        if !missing(`A', `npos') & `A' > 0 & `npos' >= `minpos'
+    gen double `b' = `m' / `a' if `a' > 0 & !missing(`a')
+
+    * Flag groups with too few positive reference observations.
+    gen byte `minfailvar' = (missing(`npos') | `npos' < `minpos')
+
+    * Also flag groups where the gamma parameters cannot be estimated validly.
+    gen byte `fitfailvar' = 0
+    replace `fitfailvar' = 1 if `minfailvar' == 0 & ///
+        (missing(`a') | `a' <= 0 | missing(`b') | `b' <= 0 | ///
+         missing(`q') | `q' < 0 | `q' > 1)
+
+    * Retain group-level counts for the failure report.
+    gen long `nposvar' = `npos'
+    gen long `nrefvar' = `nall'
+
+    * Calculate the gamma CDF only for groups passing both validity checks.
+    gen double `G' = gammap(`a', `x'/`b') ///
+        if `pos' & `minfailvar' == 0 & `fitfailvar' == 0
+    replace `G' = 0 if `x' == 0 & `minfailvar' == 0 & `fitfailvar' == 0
+
+    * Mixed distribution handles zero precipitation; missing x remains missing.
+    gen double `H' = `q' + (1 - `q')*`G' ///
+        if !missing(`x') & `minfailvar' == 0 & `fitfailvar' == 0
     replace `H' = min(max(`H', 1e-12), 1 - 1e-12) if !missing(`H')
-    gen double `newvar' = invnormal(`H')
+    gen double `newvar' = invnormal(`H') if !missing(`H')
 end
 
 ********************** Import the raw data from the local clone
                  
+* AV: replaces the authors' download from GitHub (global github_path; combine, saveas("raw_data.dta"))
 * all country files in raw_files (Data_AL.csv, Data_DE_part1.csv, ...)
-local files : dir "$repo/raw_files" files "Data_*.csv", respectcase
+local files : dir "$repo/raw_files" files "Data_*.csv", respectcase   // AV
 
-local first = 1
-foreach file of local files {
-    display "Importing `file'"
-    quietly import delimited "$repo/raw_files/`file'", clear
-    if !`first' append using "raw_data.dta"
-    save "raw_data.dta", replace
-    local first = 0
+local first = 1   // AV
+foreach file of local files {   // AV: whole loop is new
+    display "Importing `file'"   // AV
+    quietly import delimited "$repo/raw_files/`file'", clear   // AV
+    if !`first' append using "raw_data.dta"   // AV
+    save "raw_data.dta", replace   // AV
+    local first = 0   // AV
 }
 
 ********************** Define the global variables 
@@ -134,6 +180,11 @@ drop aux
 * Generate quarterly absolute temperature averages both for meteorological and calendar year 
 egen temp_meteo_quarter = mean(t_mean), by (${Territory_ID} meteo_quarter meteo_only_year) // seasonal average of abs temperature 
 egen temp_quarter = mean (t_mean), by (${Territory_ID} quarter year) // quarterly average of abs temperature
+
+* A meteorological season is valid only when all three monthly temperatures are observed.
+egen n_t_season = count(t_mean), by(${Territory_ID} meteo_quarter meteo_only_year)   // AV
+replace temp_meteo_quarter = . if n_t_season != 3   // AV
+drop n_t_season   // AV
 
 * Generate quarterly deviations from long run mean 
 gen temp_meteo_quarter_dev = temp_meteo_quarter -  meteor_avgtemp_quarter_hist   // Quarterly deviations from historical mean based on seasons 
@@ -230,153 +281,260 @@ replace hotspring_225C = 0 if  temp_meteo_quarter_dev<2.25 & spring==1 &  temp_m
 replace hotspring_225C = 0 if  temp_meteo_quarter_dev<-2.25 & spring==1 &  temp_meteo_quarter_dev!=.
 
 
-
-
 ****************** Defining the floods 
 
 ******* Declare panel data
-egen ID_var = group(Territory_ID)  // temporrarily for time set 
+egen ID_var = group(Territory_ID)  // temporarily for time set 
 xtset ID_var t_var
 
-******************* Estimate SPI index to predict hazard of floods 
+* AV: changes to the authors' code in this section
+* (1) Months with pr_total == 0 are kept. The authors dropped them, which deleted
+*     whole quarters (zero in month 2/5/8/11) or region-years (zero in August).
+*     The gamma distributions are fitted on positive values only, so the
+*     authors' fitted parameters for the flood metrics do not change.
+* (2) Probabilities are stored as double. As float, values above 1 - 3e-8 were
+*     rounded to 1 and gave a missing SPI (27 extreme flood months were lost).
+* (3) Regional SPI: one distribution per region and calendar month (floods) or
+*     calendar quarter (droughts), fitted on the reference period 1991-2020.
+* (4) Robustness: regional drought SPI on meteorological seasons (DJF, MAM,
+*     JJA, SON), aligned with the heatwave definition.
+* (5) Annual events: 1 if any month/quarter/season is an event; 0 only if all
+*     12 months (floods) or all 4 quarters/seasons (droughts) are classified;
+*     otherwise missing. Heatwave seasons need all three monthly temperatures.
+* (6) Regional SPI: a region x month/quarter/season group needs at least 10
+*     positive precipitation values in 1991-2020 (spi_min_positive), otherwise
+*     its SPI is missing in all years. Months with zero precipitation are still
+*     coded as non-floods. Because of (5), one failed group makes all no-event
+*     years of that region missing for that measure. Failed groups are listed in the log.
+* AV: the authors' 'drop if pr_total == 0' is removed; see note (1)
+* AV: 8 months have tiny negative precipitation (numerical artefacts of the
+* gridded data; dry summer months on the North Aegean islands). Set to zero.
+replace pr_max_3day = 0 if pr_max_3day < 0   // AV
+replace pr_total    = 0 if pr_total < 0   // AV
+count if pr_total == 0                     // AV: months without precipitation (kept)
 
- *** Baseline metric (flood metric using three days maximum precipitation)
-drop if pr_total == 0 // data cleaning
-gammafit pr_max_3day, vce(cluster Territory_ID)
-gen Probability_3 = .
-replace Probability_3 = gammap(e(alpha), pr_max_3day/e(beta))
-gen SPI_3 = invnorm(Probability_3) // SPI Index using max three days precipitation using three days accumulation period 
+******************* Estimate SPI index to predict hazard of floods
 
+* The reference period is fixed for all regional SPI calculations.
+local spi_ref inrange(year,1991,2020)   // AV
+* Minimum positive observations per region x month/quarter/season.
+* Set to 10 by default; change this value here if a different threshold is desired.
+local spi_min_positive 10   // AV
+
+*** Baseline metric (flood metric using three days maximum precipitation)
+gammafit pr_max_3day if pr_max_3day > 0, vce(cluster Territory_ID)   // AV: positive values only
+gen double Probability_3 = gammap(e(alpha), pr_max_3day/e(beta))   // AV: double
+gen double SPI_3 = invnormal(Probability_3)   // AV: double
+assert !missing(SPI_3) if pr_max_3day > 0 & !missing(pr_max_3day)   // AV
+
+* Categories without gaps; a boundary value goes to the more extreme category
 gen hazard_max3days = .
-replace hazard_max3days = 7 if  SPI_3 >= 2 // extreme wet
-replace hazard_max3days = 6 if    inrange(SPI_3,1.5,1.999)  // very wet
-replace hazard_max3days = 5 if     inrange(SPI_3,1.0,1.499)  // moderate wet
-replace hazard_max3days = 4 if inrange(SPI_3,-0.999,0.999) // near normal
-replace hazard_max3days = 3 if inrange(SPI_3,-1.499,-1.0) // moderate dryness 
-replace hazard_max3days = 2 if inrange(SPI_3,-1.999,-1.5)  // severe dryness 
-replace hazard_max3days = 1 if SPI_3 <=-2 // extreme dryness 
-replace hazard_max3days = . if SPI_3 == .
-g hazard_max3days_label= word("extremely_dry very_dry moderately_dry normal_precipitation moderately_wet very_wet extremely_wet", hazard_max3days)
+replace hazard_max3days = 7 if SPI_3 >= 2                     // extremely wet
+replace hazard_max3days = 6 if SPI_3 >= 1.5 & SPI_3 < 2       // AV: very wet
+replace hazard_max3days = 5 if SPI_3 >= 1   & SPI_3 < 1.5     // AV: moderately wet
+replace hazard_max3days = 4 if SPI_3 > -1   & SPI_3 < 1       // AV: near normal
+replace hazard_max3days = 3 if SPI_3 > -1.5 & SPI_3 <= -1     // AV: moderately dry
+replace hazard_max3days = 2 if SPI_3 > -2   & SPI_3 <= -1.5   // AV: severely dry
+replace hazard_max3days = 1 if SPI_3 <= -2                    // extremely dry
+replace hazard_max3days = . if SPI_3 == .                     // needed: missing >= 2 is true in Stata
+assert !missing(hazard_max3days) if !missing(SPI_3)           // AV: no gaps left
+gen hazard_max3days_label = word("extremely_dry very_dry moderately_dry normal_precipitation moderately_wet very_wet extremely_wet", hazard_max3days)
 
-gen flood_max3days = .
-replace flood_max3days  = 1 if hazard_max3days == 7 
-replace flood_max3days  = 0 if flood_max3days ==.
-tsset ID_var t_var
-tsspell, pcond(flood_max3days) 
-egen max  = max(_seq), by(ID_var year)  
-gen flood_event_max3days = .
-replace flood_event_max3days = 1 if max > 0
-replace flood_event_max3days = 0 if flood_event_max3days == . 
+* A missing precipitation value remains missing; an observed zero is a non-flood.
+gen byte flood_max3days = .   // AV: byte
+replace flood_max3days = 1 if !missing(SPI_3) & SPI_3 >= 2   // AV
+replace flood_max3days = 0 if !missing(SPI_3) & SPI_3 < 2   // AV
+replace flood_max3days = 0 if pr_max_3day == 0   // AV
+
+* AV: replaces the authors' tsset / tsspell / egen max(_seq) construction
+* Annual event = any observed flood month. Annual non-event requires all 12 months
+* to be classified (xtset above already rules out two rows for the same month).
+egen byte n_flood3_valid = count(flood_max3days), by(ID_var year)   // AV
+egen byte flood_event_max3days = max(flood_max3days), by(ID_var year)   // AV
+replace flood_event_max3days = . if flood_event_max3days == 0 & n_flood3_valid < 12   // AV
 
 sort ${Territory_ID} t_var
-drop _seq _spell _end max
 
-*** Robustness check (flood metric using total average precipitation in a given month)
+*** Robustness check: monthly total precipitation
 
-gammafit pr_total, vce(cluster Territory_ID)
-gen Probability_1 = .
-replace Probability_1 = gammap(e(alpha), pr_total/e(beta))
-gen SPI_1 = invnorm(Probability_1) // SPI Index using average precipitaion using monthly accumulation period
+gammafit pr_total if pr_total > 0, vce(cluster Territory_ID)   // AV: positive values only
+gen double Probability_1 = gammap(e(alpha), pr_total/e(beta))   // AV
+gen double SPI_1 = invnormal(Probability_1)   // AV
+assert !missing(SPI_1) if pr_total > 0 & !missing(pr_total)   // AV
 
-******************* define SPI_1 index using monthly accumulation
-
+* Categories without gaps; a boundary value goes to the more extreme category
 gen hazard_monthlyaccum = .
-replace hazard_monthlyaccum = 7 if  SPI_1 >= 2 // extreme wet 
-replace hazard_monthlyaccum = 6 if    inrange(SPI_1,1.5,1.999)  // very wet
-replace hazard_monthlyaccum = 5 if     inrange(SPI_1,1.0,1.499)  // moderate wet
-replace hazard_monthlyaccum = 4 if inrange(SPI_1,-0.999,0.999) // near normal
-replace hazard_monthlyaccum = 3 if inrange(SPI_1,-1.499,-1.0) // moderate dryness 
-replace hazard_monthlyaccum = 2 if inrange(SPI_1,-1.999,-1.5)  // severe dryness 
-replace hazard_monthlyaccum = 1 if SPI_1 <=-2 // extreme dryness 
-replace hazard_monthlyaccum = . if SPI_1 == .
-g flood_monthlyaccum_label = word("extremely_dry very_dry moderately_dry normal_precipitation moderately_wet very_wet extremely_wet", hazard_monthlyaccum)
+replace hazard_monthlyaccum = 7 if SPI_1 >= 2                     // extremely wet
+replace hazard_monthlyaccum = 6 if SPI_1 >= 1.5 & SPI_1 < 2       // AV: very wet
+replace hazard_monthlyaccum = 5 if SPI_1 >= 1   & SPI_1 < 1.5     // AV: moderately wet
+replace hazard_monthlyaccum = 4 if SPI_1 > -1   & SPI_1 < 1       // AV: near normal
+replace hazard_monthlyaccum = 3 if SPI_1 > -1.5 & SPI_1 <= -1     // AV: moderately dry
+replace hazard_monthlyaccum = 2 if SPI_1 > -2   & SPI_1 <= -1.5   // AV: severely dry
+replace hazard_monthlyaccum = 1 if SPI_1 <= -2                    // extremely dry
+replace hazard_monthlyaccum = . if SPI_1 == .                     // needed: missing >= 2 is true in Stata
+assert !missing(hazard_monthlyaccum) if !missing(SPI_1)           // AV: no gaps left
+gen flood_monthlyaccum_label = word("extremely_dry very_dry moderately_dry normal_precipitation moderately_wet very_wet extremely_wet", hazard_monthlyaccum)
 
+gen byte flood_monthlyaccum = .   // AV
+replace flood_monthlyaccum = 1 if !missing(SPI_1) & SPI_1 >= 2   // AV
+replace flood_monthlyaccum = 0 if !missing(SPI_1) & SPI_1 < 2   // AV
+replace flood_monthlyaccum = 0 if pr_total == 0   // AV
 
-gen flood_monthlyaccum = .
-replace flood_monthlyaccum  = 1 if hazard_monthlyaccum == 7 
-replace flood_monthlyaccum  = 0 if flood_monthlyaccum ==.
-tsset ID_var t_var
-tsspell, pcond(flood_monthlyaccum) 
-egen max  = max(_seq), by(ID_var year)  
-gen flood_event_monthlyaccum = .
-replace flood_event_monthlyaccum = 1 if max > 0
-replace flood_event_monthlyaccum = 0 if flood_event_monthlyaccum == . 
+* AV: replaces the authors' tsset / tsspell / egen max(_seq) construction
+egen byte n_floodtot_valid = count(flood_monthlyaccum), by(ID_var year)   // AV
+egen byte flood_event_monthlyaccum = max(flood_monthlyaccum), by(ID_var year)   // AV
+replace flood_event_monthlyaccum = . if flood_event_monthlyaccum == 0 & n_floodtot_valid < 12   // AV
 
-drop _seq _spell _end max
+*** Regional SPI: region x calendar month (1991-2020 reference period)
+egen grp_rm = group(ID_var month)   // AV
 
-*** NEW: the same two flood metrics with a region-specific SPI
-* one gamma fit per region and calendar month; thresholds as in the paper
-* (SPI >= 2 in any month of the year = flood event)
-egen grp_rm = group(ID_var month)
+spi_regional pr_max_3day grp_rm SPI_3_reg `spi_ref' `spi_min_positive'   // AV
+gen byte flood_max3days_reg = (SPI_3_reg >= 2) if !missing(SPI_3_reg)   // AV
+replace flood_max3days_reg = 0 if pr_max_3day == 0     // AV: zero precipitation is never a flood (also in failed groups)
+egen byte n_flood3_reg_valid = count(flood_max3days_reg), by(ID_var year)   // AV
+egen byte flood_event_max3days_reg = max(flood_max3days_reg), by(ID_var year)   // AV
+replace flood_event_max3days_reg = . if flood_event_max3days_reg == 0 & n_flood3_reg_valid < 12   // AV
 
-spi_regional pr_max_3day grp_rm SPI_3_reg
-gen flood_max3days_reg = (SPI_3_reg >= 2 & !missing(SPI_3_reg))
-egen flood_event_max3days_reg = max(flood_max3days_reg), by(ID_var year)
+spi_regional pr_total grp_rm SPI_1_reg `spi_ref' `spi_min_positive'   // AV
+gen byte flood_monthlyaccum_reg = (SPI_1_reg >= 2) if !missing(SPI_1_reg)   // AV
+replace flood_monthlyaccum_reg = 0 if pr_total == 0   // AV
+egen byte n_floodtot_reg_valid = count(flood_monthlyaccum_reg), by(ID_var year)   // AV
+egen byte flood_event_monthlyaccum_reg = max(flood_monthlyaccum_reg), by(ID_var year)   // AV
+replace flood_event_monthlyaccum_reg = . if flood_event_monthlyaccum_reg == 0 & n_floodtot_reg_valid < 12   // AV
 
-spi_regional pr_total grp_rm SPI_1_reg
-gen flood_monthlyaccum_reg = (SPI_1_reg >= 2 & !missing(SPI_1_reg))
-egen flood_event_monthlyaccum_reg = max(flood_monthlyaccum_reg), by(ID_var year)
+* Region x month groups without a regional SPI (too few positive values or
+* failed fit). Expected: 0. See AV note (6) for what a failed group implies.
+egen byte _tag = tag(grp_rm)                            // AV: one row per region x month
+count if _tag & (SPI_3_reg_minfail | SPI_3_reg_fitfail)   // AV
+list Territory_ID month SPI_3_reg_npos SPI_3_reg_nref if _tag & (SPI_3_reg_minfail | SPI_3_reg_fitfail), noobs   // AV
+count if _tag & (SPI_1_reg_minfail | SPI_1_reg_fitfail)   // AV
+list Territory_ID month SPI_1_reg_npos SPI_1_reg_nref if _tag & (SPI_1_reg_minfail | SPI_1_reg_fitfail), noobs   // AV
+drop _tag   // AV
 
-drop grp_rm
-sort ${Territory_ID} t_var
+* Share of flood months (all 12 months). Regional SPI in 1991-2020: about 0.023 if the
+* gamma distribution fits (log of 11 Dec 2026: 0.022 for 3-day max, 0.016 for monthly totals)
+sum flood_max3days flood_max3days_reg flood_monthlyaccum flood_monthlyaccum_reg   // AV
+sum flood_max3days_reg flood_monthlyaccum_reg if inrange(year, 1991, 2020)   // AV
 
+* Save monthly SPI diagnostics before reducing the data to quarterly rows.
+preserve   // AV
+keep Territory_ID year month pr_max_3day Probability_3 SPI_3 SPI_3_reg ///
+    flood_max3days flood_max3days_reg pr_total Probability_1 SPI_1 SPI_1_reg ///
+    flood_monthlyaccum flood_monthlyaccum_reg   // AV
+save "$robust/spi_monthly.dta", replace   // AV
+restore   // AV
 
-********************Define droughts
+* Inspect unusually extreme regional SPI values (the numerical cap is about +/-7.03).
+list Territory_ID year month pr_max_3day if abs(SPI_3_reg) > 7 & !missing(SPI_3_reg)   // AV
 
-******************* Precipitation Anomalies to define droughts
+drop grp_rm   // AV
+sort ${Territory_ID} t_var   // AV: added
 
-*SPI Index with quarterly accumulation period 
+*** Drought measures
 
-egen pr_accumulated = mean(pr_total), by (${Territory_ID} quarter year) // quarterly average of precipitation 
+* Calendar-quarter mean precipitation must use all three monthly observations.
+egen pr_accumulated = mean(pr_total), by(${Territory_ID} quarter year)
+egen n_months_q = count(pr_total), by(${Territory_ID} quarter year)   // AV
+replace pr_accumulated = . if n_months_q != 3   // AV
+drop n_months_q   // AV
 
-* Collapse data to quarterly level and estimate the SPI index based on 3 months accumulation period
+* Meteorological-season precipitation must also use all three monthly observations.
+egen pr_season = mean(pr_total), by(${Territory_ID} meteo_quarter meteo_only_year)   // AV
+egen n_months_season = count(pr_total), by(${Territory_ID} meteo_quarter meteo_only_year)   // AV
+replace pr_season = . if n_months_season != 3   // AV
+drop n_months_season   // AV
 
-keep if month == 2 | month == 5 | month == 8 | month == 11 // dataset is now quarterly data 
+* Keep the representative month for each calendar quarter/meteorological season.
+keep if month == 2 | month == 5 | month == 8 | month == 11
 
+assert pr_accumulated > 0 if !missing(pr_accumulated)   // AV
 
-gammafit pr_accumulated, vce(cluster Territory_ID)
+gammafit pr_accumulated if pr_accumulated > 0, vce(cluster Territory_ID)   // AV: positive values only
+gen double Probability_drought = gammap(e(alpha), pr_accumulated/e(beta))   // AV
+gen double SPI_drought = invnormal(Probability_drought)   // AV
+assert !missing(SPI_drought) if !missing(pr_accumulated) & pr_accumulated > 0   // AV
 
-gen Probability_drought = .
-replace Probability_drought = gammap(e(alpha), pr_accumulated/e(beta))
-gen SPI_drought = invnorm(Probability_drought) // SPI Index using average precipitaion using monthly accumulation period
-
-** define hazard
-******************* define SPI_drought index using accumulated precipitaion for 3 months
+* Ordinal hazard classes are retained for descriptive purposes.
+* Categories without gaps; a boundary value goes to the more extreme category
 gen hazard_drought = .
-replace hazard_drought = 7 if  SPI_drought >= 2 // extreme wet 
-replace hazard_drought = 6 if    inrange(SPI_drought,1.5,1.999)  // very wet
-replace hazard_drought = 5 if     inrange(SPI_drought,1.0,1.499)  // moderate wet
-replace hazard_drought = 4 if inrange(SPI_drought,-0.999,0.999) // near normal
-replace hazard_drought = 3 if inrange(SPI_drought,-1.499,-1.0) // moderate dryness 
-replace hazard_drought = 2 if inrange(SPI_drought,-1.999,-1.5)  // severe dryness 
-replace hazard_drought = 1 if SPI_drought <=-2 // extreme dryness 
-replace hazard_drought = . if SPI_drought == .
-g hazarddrought = word("extremely_dry very_dry moderately_dry normal_precipitation moderately_wet very_wet extremely_wet", hazard_drought)
+replace hazard_drought = 7 if SPI_drought >= 2                     // extremely wet
+replace hazard_drought = 6 if SPI_drought >= 1.5 & SPI_drought < 2       // AV: very wet
+replace hazard_drought = 5 if SPI_drought >= 1   & SPI_drought < 1.5     // AV: moderately wet
+replace hazard_drought = 4 if SPI_drought > -1   & SPI_drought < 1       // AV: near normal
+replace hazard_drought = 3 if SPI_drought > -1.5 & SPI_drought <= -1     // AV: moderately dry
+replace hazard_drought = 2 if SPI_drought > -2   & SPI_drought <= -1.5   // AV: severely dry
+replace hazard_drought = 1 if SPI_drought <= -2                    // extremely dry
+replace hazard_drought = . if SPI_drought == .                     // needed: missing >= 2 is true in Stata
+assert !missing(hazard_drought) if !missing(SPI_drought)           // AV: no gaps left
+gen hazarddrought = word("extremely_dry very_dry moderately_dry normal_precipitation moderately_wet very_wet extremely_wet", hazard_drought)
 
-gen indicator_rainfall = .
-replace indicator_rainfall  = 1 if hazard_drought == 1 | hazard_drought == 2
-replace indicator_rainfall  = 0 if hazard_drought > 2 // extreme dry conditions based on total monthly precipitation
+* AV: replaces the authors' three indicator_rainfall lines based on hazard_drought
+* Define binary drought directly from the continuous SPI threshold (no category gaps).
+gen byte indicator_rainfall = (SPI_drought <= -1.5) if !missing(SPI_drought)   // AV
 
-tsset ID_var t_var
-* ssc install tsspell
-tsspell, pcond(indicator_rainfall)    // generate sequence, number of spells and end of the spell
-egen max  = max(indicator_rainfall), by(ID_var year)    // maximum number if sequence of ones in a year 
-gen drought_event = .
-replace drought_event = 1 if max ==1
-replace drought_event = 0 if drought_event == . & max == 0
+* AV: replaces the authors' tsset / tsspell / egen max construction
+* Annual event = any drought quarter; non-event requires all 4 quarters to be classified.
+egen byte n_drought_pooled_valid = count(indicator_rainfall), by(ID_var year)   // AV
+egen byte drought_event = max(indicator_rainfall), by(ID_var year)   // AV
+replace drought_event = . if drought_event == 0 & n_drought_pooled_valid < 4   // AV
 
-drop max _end _spell _seq
+*** Regional drought SPI: region x calendar quarter (1991-2020 reference period)
+egen grp_rq = group(ID_var quarter)   // AV
+spi_regional pr_accumulated grp_rq SPI_drought_reg `spi_ref' `spi_min_positive'   // AV
+gen byte indicator_rainfall_reg = ///
+    (SPI_drought_reg <= -1.5) if !missing(SPI_drought_reg)   // AV
+tab year, sum(indicator_rainfall_reg) means   // AV
+
+egen byte n_drought_reg_valid = count(indicator_rainfall_reg), by(ID_var year)   // AV
+egen byte drought_event_reg = max(indicator_rainfall_reg), by(ID_var year)   // AV
+replace drought_event_reg = . if drought_event_reg == 0 & n_drought_reg_valid < 4   // AV
+
+* Region x quarter groups without a regional SPI. Expected: 0.
+egen byte _tag = tag(grp_rq)   // AV
+count if _tag & (SPI_drought_reg_minfail | SPI_drought_reg_fitfail)   // AV
+list Territory_ID quarter SPI_drought_reg_npos SPI_drought_reg_nref if _tag & (SPI_drought_reg_minfail | SPI_drought_reg_fitfail), noobs   // AV
+drop _tag   // AV
+drop grp_rq   // AV
+
+*** Regional drought SPI: region x meteorological season (robustness)
+* The winter ending in year y is represented by February of year y.
+egen grp_rs = group(ID_var meteo_quarter)   // AV
+spi_regional pr_season grp_rs SPI_drought_reg_seas `spi_ref' `spi_min_positive'   // AV
+gen byte indicator_rainfall_reg_seas = ///
+    (SPI_drought_reg_seas <= -1.5) if !missing(SPI_drought_reg_seas)   // AV
+tab year, sum(indicator_rainfall_reg_seas) means   // AV
+
+egen byte n_drought_seas_valid = count(indicator_rainfall_reg_seas), by(ID_var year)   // AV
+egen byte drought_event_reg_seas = max(indicator_rainfall_reg_seas), by(ID_var year)   // AV
+replace drought_event_reg_seas = . if drought_event_reg_seas == 0 & n_drought_seas_valid < 4   // AV
+
+* Region x season groups without a regional SPI. Expected: 0.
+egen byte _tag = tag(grp_rs)   // AV
+count if _tag & (SPI_drought_reg_seas_minfail | SPI_drought_reg_seas_fitfail)   // AV
+list Territory_ID meteo_quarter SPI_drought_reg_seas_npos SPI_drought_reg_seas_nref if _tag & (SPI_drought_reg_seas_minfail | SPI_drought_reg_seas_fitfail), noobs   // AV
+drop _tag   // AV
+drop grp_rs   // AV
 sort ${Territory_ID} t_var
 
-*** NEW: drought metric with a region-specific SPI
-* one gamma fit per region and calendar quarter; threshold as in the paper
-* (SPI <= -1.5 in any quarter of the year = drought event)
-egen grp_rq = group(ID_var quarter)
-spi_regional pr_accumulated grp_rq SPI_drought_reg
-gen indicator_rainfall_reg = (SPI_drought_reg <= -1.5) if !missing(SPI_drought_reg)
-egen drought_event_reg = max(indicator_rainfall_reg), by(ID_var year)
-drop grp_rq
-sort ${Territory_ID} t_var
+* SPI assertions account for regional groups intentionally suppressed by the minimum-sample rule.
+assert missing(SPI_3_reg) if SPI_3_reg_minfail == 1 | SPI_3_reg_fitfail == 1   // AV
+assert missing(SPI_1_reg) if SPI_1_reg_minfail == 1 | SPI_1_reg_fitfail == 1   // AV
+assert missing(SPI_drought_reg) if SPI_drought_reg_minfail == 1 | SPI_drought_reg_fitfail == 1   // AV
+assert missing(SPI_drought_reg_seas) if SPI_drought_reg_seas_minfail == 1 | SPI_drought_reg_seas_fitfail == 1   // AV
+
+assert !missing(SPI_3_reg) if !missing(pr_max_3day) & ///
+    SPI_3_reg_minfail == 0 & SPI_3_reg_fitfail == 0   // AV
+assert !missing(SPI_1_reg) if !missing(pr_total) & ///
+    SPI_1_reg_minfail == 0 & SPI_1_reg_fitfail == 0   // AV
+assert !missing(SPI_drought_reg) if !missing(pr_accumulated) & ///
+    SPI_drought_reg_minfail == 0 & SPI_drought_reg_fitfail == 0   // AV
+assert !missing(SPI_drought_reg_seas) if !missing(pr_season) & ///
+    SPI_drought_reg_seas_minfail == 0 & SPI_drought_reg_seas_fitfail == 0   // AV
+
+* Share of drought quarters. Regional SPI in 1991-2020: about 0.067 if the gamma
+* distribution fits (log of 11 Dec 2026: 0.073)
+sum indicator_rainfall indicator_rainfall_reg indicator_rainfall_reg_seas   // AV
+sum indicator_rainfall_reg indicator_rainfall_reg_seas if inrange(year, 1991, 2020)   // AV
 
 **************** convert the quarterly data in annual series 
 
@@ -418,11 +576,16 @@ rename aux_hotautumn_225C hotautumn_225C
 xtile Baseline_climate=meteor_avgtemp_quarter_hist if summer ==1,n(3)
 by Territory_ID, sort: fillmissing Baseline_climate, with(max) 
 
-keep if quarter == 3 // select any quarter to convert it into annual data
+* AV: replaces the authors' 'keep if quarter == 3'; any row works because all kept variables are annual
+bysort Territory_ID year: keep if _n == 1   // AV: any row: all kept variables are annual
+isid Territory_ID year                      // AV: check: exactly one row per region-year
 
 keep Territory_ID Country_ID name_latn year drought_event flood_event_monthlyaccum flood_event_max3days ///
-     drought_event_reg flood_event_max3days_reg flood_event_monthlyaccum_reg /// AV: regional SPI
-     hotwinter_2C hotsummer_2C hotautumn_2C hotspring_2C hotsummer_175C hotwinter_175C hotautumn_175C hotspring_175C hotsummer_225C hotwinter_225C hotautumn_225C hotspring_225C Baseline_climate 
+      drought_event_reg drought_event_reg_seas flood_event_max3days_reg flood_event_monthlyaccum_reg /// AV: regional SPI
+     hotwinter_2C hotsummer_2C hotautumn_2C hotspring_2C hotsummer_175C hotwinter_175C hotautumn_175C hotspring_175C hotsummer_225C hotwinter_225C hotautumn_225C hotspring_225C Baseline_climate   // AV: regional SPI variables added
+
+* Diagnostics: count missing annual outcomes/event classifications before merging macro data.
+misstable summarize   // AV
 
 **** Label variables 
 
@@ -431,9 +594,10 @@ label variable Baseline_climate "1Cold 2medium 3hot regions"
 label variable flood_event_max3days "Flood event: Baseline"
 label variable flood_event_monthlyaccum "Flood event: robust check"
 label variable drought_event "Drought event: Baseline"
-label variable flood_event_max3days_reg     "Flood event: regional SPI (AV)"
-label variable flood_event_monthlyaccum_reg "Flood event robust check: regional SPI (AV)"
-label variable drought_event_reg            "Drought event: regional SPI (AV)"
+label variable drought_event_reg_seas       "Drought event: regional SPI, meteorological seasons (AV)"   // AV
+label variable flood_event_max3days_reg     "Flood event: regional SPI (AV)"   // AV
+label variable flood_event_monthlyaccum_reg "Flood event robust check: regional SPI (AV)"   // AV
+label variable drought_event_reg            "Drought event: regional SPI (AV)"   // AV
 
 label variable hotsummer_2C "Heatwave summer 2Celcius: Baseline"
 label variable hotsummer_175C "Heatwave summer 1.75Celcius: Robustness check"
@@ -454,16 +618,42 @@ label variable hotautumn_225C "Heatwave  autumn 2.25Celcius"
 
 ****** merge with macro dataset
 
-merge 1:1 Territory_ID year using "$repo/Macrodata_NUTS3.dta" // merge with macro data
-keep if _merge ==3
-drop _merge
-
+merge 1:1 Territory_ID year using "$repo/Macrodata_NUTS3.dta" // AV: local copy; merge with macro data
+tab Territory_ID if _merge == 2 // AV: no climate data: 14 outermost regions
+tab Territory_ID year if _merge == 1 // AV: no macro data: 10 region-years in EL412, EL413 and MT002
+* AV: Income_group is computed before dropping the 14 outermost regions (_merge == 2):
+* the authors keep all merged rows, so this reproduces their tercile cut-offs
 *** Income regions terciles (1 "Low income" 2 "Middle income" 3 "High income")
 xtile Income_group=gdp_per_capita, n(3)
 label variable Income_group "1low 2middle 3high income regions"
+keep if _merge == 3 | _merge == 1   // AV: keeps everything with climate data (the authors keep all rows)
+drop _merge
 
-*** !Authors filter time period before generating clean controls - dropped here!
-*keep if year > 1994
-*drop if year > 2022
+*** AV: fixed income groups per region
+* terciles of each region's average GDP per capita in 1995-1999, computed
+* across regions (one value per region), so a region stays in one group
+egen gdppc_9599 = mean(cond(inrange(year, 1995, 1999), gdp_per_capita, .)), by(Territory_ID)   // AV
+egen byte _tag = tag(Territory_ID) if !missing(gdppc_9599)    // AV: one row per region
+xtile _grp = gdppc_9599 if _tag == 1, n(3)                    // AV: terciles of regions
+egen Income_group_fixed = max(_grp), by(Territory_ID)          // AV: copy to all years
+drop _tag _grp   // AV
+label variable Income_group_fixed "1low 2middle 3high: region's avg GDP p.c. 1995-1999"   // AV
 
-save  "$robust/Final_data_unfiltered.dta", replace // Final data for analysis 
+* checks: about a third of regions per group, and how often the authors' group differs
+egen byte _tag = tag(Territory_ID)   // AV
+tab Income_group_fixed if _tag, missing   // AV
+tab Income_group Income_group_fixed if inrange(year, 1995, 2022), row   // AV
+drop _tag   // AV
+
+* switches across income groups
+egen _min = min(Income_group), by(Territory_ID)   // AV
+egen _max = max(Income_group), by(Territory_ID)   // AV
+egen byte _tag = tag(Territory_ID)   // AV
+count if _tag & _min != _max & !missing(_min)    // AV: regions that switch group at least once
+tab year Income_group if inlist(year, 1995, 2008, 2022), row   // AV
+drop _min _max _tag   // AV
+
+*** AV: the authors' year filter (keep if year > 1994; drop if year > 2022) is not applied here
+
+save  "$robust/Final_data_unfiltered.dta", replace // AV: new path and name; Final data for analysis 
+log close   // AV

@@ -1,4 +1,7 @@
-*******************************************************************************
+capture log close
+log using "$output/06_spi_comparison.log", replace text
+
+****************************************************************************
 *  06_spi_comparison.do  -  pooled SPI (authors) vs region-specific SPI
 *
 *  The authors fit one gamma distribution to all regions and months together,
@@ -16,10 +19,9 @@
 *
 *  Output: $output/06_spi_comparison.log, $output/spi_comparison.dta / .csv,
 *          graphs S1_*.png, S2_*.png
-*******************************************************************************
+****************************************************************************
 
-capture log close
-log using "$output/06_spi_comparison.log", replace text
+
 
 include "$robust/03_setup.do"
 
@@ -36,6 +38,9 @@ gen hz_floods_reg   = (flood_event_max3days_reg == 1)
 gen hz_droughts_reg = (drought_event_reg == 1)
 gen treat_reg       = (hz_heatwave_reg==1 | hz_floods_reg==1 | hz_droughts_reg==1)
 
+sum treat_reg if has_climate    // mean = share of region-years with any event, regional SPI
+sum treat     if has_climate    // same for the pooled SPI, for comparison
+
 * clean-control flags for the regional definition (prefix CCSR)
 make_ccs `L' `post_window' `pre_window' treat_reg CCSR
 foreach z of local hazards {
@@ -44,6 +49,16 @@ foreach z of local hazards {
 }
 sort ID_var year
 
+* ---- Seasonal drought variant: regional SPI on meteorological seasons -------
+* Only the drought definition changes; floods and heatwaves as in the regional version.
+gen hz_droughts_seas = (drought_event_reg_seas == 1)
+gen treat_seas = (hz_heatwave==1 | hz_floods_reg==1 | hz_droughts_seas==1)
+make_ccs `L' `post_window' `pre_window' treat_seas CCSS
+local condS_droughts ((treat_seas==1 & hz_droughts_seas==1) | treat_seas==0) & CCSS_`post_window'==1 & CCSS_m`pre_window'==1 & insample
+gen clean_seas_droughts = (hz_droughts_seas==1 & treat_seas==1 & CCSS_`post_window'==1 & CCSS_m`pre_window'==1 & insample)
+count if clean_reg_droughts == 1      // clean drought events, regional (calendar quarters)
+count if clean_seas_droughts == 1     // clean drought events, regional (seasons)
+sort ID_var year
 
 *******************************************************************************
 * A  Descriptives
@@ -51,11 +66,28 @@ sort ID_var year
 
 di as res _n(2) "======================  A: DESCRIPTIVES  ======================"
 
+* ---- A0 Monthly flood SPI: pooled vs regional (file saved by 01) -------------
+preserve
+use "$robust/spi_monthly.dta", clear
+di as res _n "Monthly flood indicator: pooled (rows) vs regional (columns)"
+tab flood_max3days flood_max3days_reg, cell nofreq
+
+* months the authors' float code lost (probability rounded to 1 -> missing SPI)
+gen byte lost = float(Probability_3) == 1
+egen n_other = total(flood_max3days == 1 & !lost), by(Territory_ID year)
+di as res _n "Flood months lost to float rounding in the authors' code"
+list Territory_ID year month SPI_3 SPI_3_reg if lost, sepby(Territory_ID) noobs
+di as res "... of these, region-years without any other flood month"
+list Territory_ID year month if lost & n_other == 0, noobs
+restore
+
 * ---- A1 Agreement between the two definitions ------------------------------
 foreach z in floods droughts {
     di as res _n "`z': pooled SPI (rows) vs regional SPI (columns), region-years 1995-2022"
     tab hz_`z' hz_`z'_reg if has_climate, cell nofreq
 }
+
+tab hz_droughts_reg drought_event_reg_seas if has_climate, cell nofreq
 
 * ---- A2 Summary table --------------------------------------------------------
 * share       share of region-years with an event
@@ -177,7 +209,6 @@ foreach z in floods droughts {
            (histogram f_regional, width(0.025) start(0) color(navy%55)), ///
         legend(order(1 "pooled SPI (authors)" 2 "regional SPI") rows(1) pos(6)) ///
         xtitle("share of years with an event, per region") ytitle("density") ///
-        title("S1  `z': event frequency across regions", size(medium)) ///
         graphregion(color(white))
     graph export "$output/spi/S1_frequency_`z'.png", replace
     restore
@@ -195,9 +226,12 @@ postfile results str8 block str24 method str14 dv str10 hazard int h ///
     double(b se lo hi) long N double p using "$output/spi/spi_comparison.dta", replace
 
 foreach z of local hazards {
-    foreach ver in pooled regional {
-        if "`ver'" == "pooled" local c `cond_`z''
-        else                   local c `condR_`z''
+    local vers pooled regional
+    if "`z'" == "droughts" local vers pooled regional seasonal    // AV: timing check for droughts
+    foreach ver of local vers {
+        if "`ver'" == "pooled"        local c `cond_`z''
+        else if "`ver'" == "regional" local c `condR_`z''
+        else                          local c `condS_`z''
         foreach dv of local dvs {
             di as txt "B: `z' -> `dv' (`ver' SPI)"
             forvalues h = -`pre_window'/`post_window' {
@@ -205,6 +239,7 @@ foreach z of local hazards {
                 lp_vars `dv' `h'
                 local X treat `lags' `ctrl_`z''
                 if "`ver'" == "regional" local X treat_reg `lags' `ctrl_`z''
+				if "`ver'" == "seasonal" local X treat_seas `lags' `ctrl_`z''
                 local tv = word("`X'", 1)
 
                 * NUTS3 clustering (paper)
@@ -262,10 +297,10 @@ foreach z of local hazards {
     preserve
     keep if hazard == "`z'" & dv == "output" & inlist(method, "NUTS3", "Wild bootstrap country", "Country x year FE")
     gen str6 m = cond(method == "NUTS3", "n3", cond(method == "Country x year FE", "cy", "wb"))
-    keep block h m b p
-    reshape wide b p, i(block h) j(m) string
-    keep block h bn3 pn3 pwb bcy pcy
-    order block h bn3 pn3 pwb bcy pcy
+    keep block h m b p N
+    reshape wide b p N, i(block h) j(m) string
+    keep block h Nn3 bn3 pn3 pwb bcy pcy
+    order block h Nn3 bn3 pn3 pwb bcy pcy
     format bn3 bcy %7.2f
     format pn3 pwb pcy %6.3f
     label variable bn3 "b (paper spec)"
@@ -290,7 +325,7 @@ tempfile ref
 save `ref'
 restore
 append using `ref'
-gen xpos = h + cond(block == "pooled", -0.08, 0.08)
+gen xpos = h + cond(block == "pooled", -0.1, cond(block == "regional", 0, 0.1))
 sort block hazard dv method h
 
 foreach z of local hazards {
@@ -298,15 +333,22 @@ foreach z of local hazards {
         foreach m in "NUTS3" "Country x year FE" {
             local fm = cond("`m'" == "NUTS3", "NUTS3", "cyFE")
             local cnd hazard == "`z'" & dv == "`dv'" & method == "`m'"
+            local extra
+            local leg 2 "pooled SPI (authors)" 4 "regional SPI"
+            if "`z'" == "droughts" {
+                local extra (rcap lo hi xpos if `cnd' & block == "seasonal", lcolor(orange)) ///
+                            (connected b xpos if `cnd' & block == "seasonal", lcolor(orange) mcolor(orange) msize(small))
+                local leg `leg' 6 "regional SPI, seasons"
+            }
             twoway (rcap lo hi xpos if `cnd' & block == "pooled",   lcolor(gs9)) ///
                    (connected b xpos if `cnd' & block == "pooled",   lcolor(gs9) mcolor(gs9) msize(small)) ///
                    (rcap lo hi xpos if `cnd' & block == "regional", lcolor(navy)) ///
-                   (connected b xpos if `cnd' & block == "regional", lcolor(navy) mcolor(navy) msize(small)), ///
+                   (connected b xpos if `cnd' & block == "regional", lcolor(navy) mcolor(navy) msize(small)) ///
+                   `extra', ///
                 yline(0, lcolor(gs8)) xline(0, lcolor(red) lpattern(dash)) ///
                 xlabel(-`pre_window'(1)`post_window') xtitle("years since event") ///
                 ytitle("100 x log difference") ///
-                legend(order(2 "pooled SPI (authors)" 4 "regional SPI") rows(1) pos(6)) ///
-                title("S2  `z' -> `dv' (`m'): pooled vs regional SPI", size(medium)) ///
+                legend(order(`leg') rows(1) pos(6)) ///
                 graphregion(color(white))
             graph export "$output/spi/S2_`z'_`dv'_`fm'.png", replace
         }

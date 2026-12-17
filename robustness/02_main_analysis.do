@@ -1,3 +1,16 @@
+capture log close
+log using "$output/02_main_analysis.log", replace text
+
+***************************************************************************
+*  02_main_analysis: reruns the paper's main analysis unchanged, but on the reconstructed data, with all coding issues corrected:
+* - the clean-control windows see the full history from 1990 (no left-censoring);
+* - the 14 regions without climate data are not in the panel;
+* - zero-precipitation months are kept;
+* - probabilities are stored in double precision;
+* - the drought classification gap is closed;
+* - Figure 3 uses rebuilt clean controls.
+***************************************************************************
+
 ************************* STATA Packages 
 **** STATA Packages 
 * packages (installed only if missing)
@@ -82,6 +95,15 @@ replace predicted_hazard_heatwave =1 if hotsummer_2C ==1     // Summer heatwave
 gen treat = 0 //  common treatment variable showing hazard of any event in a particular year
 replace treat = 1 if predicted_hazard_droughts ==1 | predicted_hazard_floods == 1 | predicted_hazard_heatwave== 1
 
+* NEW: treatment dummies for the threshold robustness checks (Figure 3).
+* Same definition as treat, only the heatwave threshold changes.
+gen predicted_hazard_heatwave175 = (hotsummer_175C == 1)
+gen predicted_hazard_heatwave225 = (hotsummer_225C == 1)
+gen treat175 = (predicted_hazard_droughts==1 | predicted_hazard_floods==1 | predicted_hazard_heatwave175==1)
+gen treat225 = (predicted_hazard_droughts==1 | predicted_hazard_floods==1 | predicted_hazard_heatwave225==1)
+assert treat175 >= treat    // lower threshold: every 2C event is also a 1.75C event
+assert treat225 <= treat    // higher threshold: every 2.25C event is also a 2C event
+
 
 
 xtset ID_var year
@@ -109,6 +131,25 @@ forval j = 2/`pre_window' {
 	gen CCS_m`j' = 0
 	replace CCS_m`j' = 1 if CCS_m`i'==1 & L.CCS_m`i'==1
 	}
+
+* NEW: clean-control flags for treat175 and treat225 (prefixes CCS175_, CCS225_),
+* built exactly like CCS_* above and, like them, before the year filter.
+foreach s in 175 225 {
+	local string "abs(L.treat`s')!=1"
+	forv k = 2/`L' {
+		local string "`string' & abs(L`k'.treat`s')!=1"
+	}
+	gen CCS`s'_0 = (`string')
+	forval j = 1/`post_window' {
+		local i = `j'-1
+		gen CCS`s'_`j' = (CCS`s'_`i'==1 & abs(F`j'.treat`s')!=1)
+	}
+	gen CCS`s'_m1 = CCS`s'_0
+	forval j = 2/`pre_window' {
+		local i = `j'-1
+		gen CCS`s'_m`j' = (CCS`s'_m`i'==1 & L.CCS`s'_m`i'==1)
+	}
+}
 
 
 * select period now AFTER gen clean controls!
@@ -435,15 +476,17 @@ preserve
 // 
 *Threshold 1.75 degree
 
-drop treat
-drop predicted_hazard_heatwave
-
-** recreate predicted hazards on the new threshold
-gen predicted_hazard_heatwave = 0
-replace predicted_hazard_heatwave =1 if hotsummer_175C ==1     // Summer heatwave
-
-gen treat = 0 //  common treatment variable showing hazard of any event in a particular year
-replace treat = 1 if predicted_hazard_droughts ==1 | predicted_hazard_floods == 1 | predicted_hazard_heatwave== 1
+* NEW: use the 1.75 degree treatment and its own clean-control flags
+* (built before the year filter, see top of file). They are swapped in only
+* inside this preserve/restore block, so the regressions below stay unchanged.
+qui replace treat = treat175
+qui replace predicted_hazard_heatwave = predicted_hazard_heatwave175
+forval j = 0/`post_window' {
+	qui replace CCS_`j' = CCS175_`j'
+}
+forval j = 1/`pre_window' {
+	qui replace CCS_m`j' = CCS175_m`j'
+}
 
 
 foreach dv of varlist $dependent_variables_set1 {
@@ -520,15 +563,17 @@ preserve
 // 
 *Threshold 2.25 degree
 
-drop treat
-drop predicted_hazard_heatwave
-
-** recreate predicted hazards on the new threshold
-gen predicted_hazard_heatwave = 0
-replace predicted_hazard_heatwave =1 if hotsummer_225C ==1     // Summer heatwave
-
-gen treat = 0 //  common treatment variable showing hazard of any event in a particular year
-replace treat = 1 if predicted_hazard_droughts ==1 | predicted_hazard_floods == 1 | predicted_hazard_heatwave== 1
+* NEW: use the 2.25 degree treatment and its own clean-control flags
+* (built before the year filter, see top of file). They are swapped in only
+* inside this preserve/restore block, so the regressions below stay unchanged.
+qui replace treat = treat225
+qui replace predicted_hazard_heatwave = predicted_hazard_heatwave225
+forval j = 0/`post_window' {
+	qui replace CCS_`j' = CCS225_`j'
+}
+forval j = 1/`pre_window' {
+	qui replace CCS_m`j' = CCS225_m`j'
+}
 
 foreach dv of varlist $dependent_variables_set1 {
     eststo clear
@@ -1074,3 +1119,5 @@ graph twoway ///
 		}				
 		
 restore 
+
+log close

@@ -1,4 +1,4 @@
-*******************************************************************************
+****************************************************************************
 *  03_setup.do  -  shared setup for 04, 05 and 06
 *
 *  Not run on its own: the analysis files load it with
@@ -9,8 +9,7 @@
 *  Contents: settings, packages, helper programs (make_ccs, lp_vars, post_b),
 *  and PART 0: variables, hazards, clean-control flags, estimation samples.
 *  Needs $robust/Final_data_unfiltered.dta (from 01_prepare_data_local.do).
-*******************************************************************************
-
+****************************************************************************
 
 local post_window 4
 local pre_window  2
@@ -33,13 +32,10 @@ if `have_coords' {
     capture noisily acregpackcheck      // installs hdfe, ranktest, ivreg2 etc.
 }
 
-*cleanplots
-net install cleanplots, from("https://tdmize.github.io/data") replace
-set scheme cleanplots, perm
 
-*******************************************************************************
+****************************************************************************
 * Small helper programs
-*******************************************************************************
+****************************************************************************
 
 * (1) Clean-control indicators, same logic as main_analysis.do lines 96-118
 capture program drop make_ccs
@@ -96,6 +92,10 @@ end
 capture program drop post_b
 program define post_b
     args block method dv haz h coef
+    if missing(_se[`coef']) | _se[`coef'] == 0 {           // coefficient omitted: no estimate
+        post results ("`block'") ("`method'") ("`dv'") ("`haz'") (`h') (.) (.) (.) (.) (e(N)) (.)
+        exit
+    }
     local z = invnormal(0.95)
     post results ("`block'") ("`method'") ("`dv'") ("`haz'") (`h') ///
         (_b[`coef']) (_se[`coef']) ///
@@ -103,10 +103,9 @@ program define post_b
         (2*normal(-abs(_b[`coef']/_se[`coef'])))
 end
 
-
-*******************************************************************************
+****************************************************************************
 * PART 0  Setup
-*******************************************************************************
+****************************************************************************
 
 use "$robust/Final_data_unfiltered.dta", clear
 * Keep ALL years in memory so that leads/lags and the clean-control flags can
@@ -138,8 +137,6 @@ gen hz_droughts = (drought_event == 1)
 gen treat       = (hz_heatwave==1 | hz_floods==1 | hz_droughts==1)
 gen hz_any      = treat
 
-* Rows that came only from the macro data have missing hazards. The paper's
-* code turns these into treat = 0, i.e. potential clean controls.
 gen has_climate = !missing(hotsummer_2C) & !missing(flood_event_max3days) & !missing(drought_event) & insample
 
 * Seasonal heat controls, used only in the heatwave regressions (as in the paper)
