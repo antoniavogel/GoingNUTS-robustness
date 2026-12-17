@@ -20,12 +20,16 @@
 *  Methods:      NUTS3 clustering (paper), country x year FE (NUTS2
 *                clustering), wild cluster bootstrap by country
 *
+*  Part D:       drought diagnostics, calendar quarters (R) vs seasons (S)
+*
 *  Output: $output/07_hazard_specific.log, $output/spi/hazard_specific.dta/.csv,
-*          graphs $output/spi/H1_*.png
+*          graphs $output/spi/H1_*.png,
+*          $output/spi/drought_diagnostics.dta/.csv (part D)
 *******************************************************************************
 
 capture log close
 log using "$output/07_hazard_specific.log", replace text
+capture mkdir "$output/spi"     // output/ is in .gitignore
 
 include "$robust/03_setup.do"
 
@@ -297,6 +301,298 @@ forvalues k = 1/3 {
 }
 
 postclose results
+
+
+*******************************************************************************
+* D  Drought diagnostics: calendar quarters (R) vs meteorological seasons (S)
+*******************************************************************************
+* In part B the drought effect is negative with calendar quarters (R) and
+* positive with meteorological seasons (S). The two definitions share only
+* about half of their drought years (annual correlation 0.40). Checks:
+*   D1  which clean events identify each version (h = 0 regression sample)
+*   D2  heatwave controls: (a) as in B, (b) without the heatwave controls,
+*       (c) without the drought events that coincide with a heatwave
+*   D3  leave one year out, leave one country out
+*   D4  is the difference between R and S significant? (stacked regression)
+*   D5  drought years with / without a summer drought (JAS for R, JJA for S);
+*       needs drought_jas_reg and drought_jja_reg_seas from 01
+* Clean samples as in B (no drought of the same definition in t-5 ... t+4
+* apart from t), year FE, SEs clustered by NUTS3 region; D4 also reports a
+* wild cluster bootstrap by country.
+* Output: $output/spi/drought_diagnostics.dta / .csv; tables in the log.
+* Runs before part C because C replaces the data in memory.
+
+* Right-hand side as in part B for version v and horizon h: drought dummy,
+* outcome lags and the other hazards (t, lags 1-4, after the event leads 1..h).
+* hw = 0 leaves out the heatwave controls (D2b). Returns locals y and X.
+capture program drop d_rhs
+program define d_rhs
+    args v h hw
+    lp_vars output `h'
+    local X `v'_droughts `lags'
+    local others floods
+    if `hw' local others heatwave floods
+    foreach w of local others {
+        local X `X' L(0/4).`v'_`w'
+        if `h' >= 1 local X `X' F(1/`h').`v'_`w'
+    }
+    c_local y `y'
+    c_local X `X'
+end
+
+* Post the coefficient on tv of the last regression (p-value from the normal
+* distribution, as post_b); ntreat = treated observations in the regression
+* (optional 6th argument: extra condition for that count, e.g. "& ver == 0").
+capture program drop post_d
+program define post_d
+    args check ver omit h tv extra
+    qui count if e(sample) & `tv' == 1 `extra'
+    local nt = r(N)
+    if missing(_se[`tv']) | _se[`tv'] == 0 {
+        post diag ("`check'") ("`ver'") ("`omit'") (`h') (.) (.) (.) (e(N)) (`nt')
+        exit
+    }
+    post diag ("`check'") ("`ver'") ("`omit'") (`h') (_b[`tv']) (_se[`tv']) ///
+        (2*normal(-abs(_b[`tv']/_se[`tv']))) (e(N)) (`nt')
+end
+
+capture confirm variable drought_jas_reg drought_jja_reg_seas
+local have_summer = (_rc == 0)
+
+capture postclose diag
+postfile diag str24 check str10 version str12 omitted int h ///
+    double(b se p) long(N ntreat) using "$output/spi/drought_diagnostics.dta", replace
+
+* ---- D1 Which clean events identify each version? ----------------------------
+foreach v in R S {
+    d_rhs `v' 0 1
+    capture qui reghdfe `y' `X' if `c`v'_droughts', absorb(year ID_var) vce(cluster ID_var)
+    if _rc gen byte d1_`v' = 0
+    else   gen byte d1_`v' = e(sample) & `v'_droughts == 1
+}
+di as res _n "D1 Clean drought events used at h = 0: R (rows) vs S (columns)"
+tab d1_R d1_S if d1_R | d1_S
+di as res _n "D1 R events that are drought years under S, and vice versa"
+tab S_droughts if d1_R
+tab R_droughts if d1_S
+foreach v in R S {
+    qui count if d1_`v'
+    if r(N) == 0 {
+        di as err "D1 version `v': no clean drought events"
+        continue
+    }
+    di as res _n "D1 version `v': clean drought events by year"
+    tab year if d1_`v'
+    di as res "D1 version `v': by country"
+    tab ctry if d1_`v', sort
+    di as res "D1 version `v': heatwave in the same year; baseline climate"
+    tab `v'_heatwave if d1_`v'
+    tab Baseline_climate if d1_`v'
+    if `have_summer' {
+        di as res "D1 version `v': summer drought in the same year (R: JAS, S: JJA)"
+        if "`v'" == "R" tab drought_jas_reg if d1_R
+        else            tab drought_jja_reg_seas if d1_S
+    }
+    di as res "D1 version `v': the ten largest country-years"
+    preserve
+    keep if d1_`v'
+    contract ctry year, freq(events)
+    egen total = total(events)
+    gen share = events / total
+    gsort -events year
+    list ctry year events share if _n <= 10, noobs
+    restore
+}
+
+* ---- D2 Heatwave controls --------------------------------------------------------
+foreach v in R S {
+    di as txt "D2: `v'"
+    forvalues h = -`pre_window'/`post_window' {
+        if `h' == -1 continue
+        * (a) as in part B
+        d_rhs `v' `h' 1
+        capture qui reghdfe `y' `X' if `c`v'_droughts', absorb(year ID_var) vce(cluster ID_var)
+        if !_rc post_d "D2a_as_in_B" `v' "none" `h' `v'_droughts
+        * (c) drought events in a heatwave year dropped; controls unchanged
+        capture qui reghdfe `y' `X' if `c`v'_droughts' & !(`v'_droughts == 1 & `v'_heatwave == 1), ///
+            absorb(year ID_var) vce(cluster ID_var)
+        if !_rc post_d "D2c_no_hot_events" `v' "none" `h' `v'_droughts
+        * (b) without the heatwave controls
+        d_rhs `v' `h' 0
+        capture qui reghdfe `y' `X' if `c`v'_droughts', absorb(year ID_var) vce(cluster ID_var)
+        if !_rc post_d "D2b_no_heat_ctrls" `v' "none" `h' `v'_droughts
+    }
+}
+
+* ---- D3 Leave one year / one country out ---------------------------------------
+* drop_year drops the region-years dated in that year (events and controls);
+* drop_country drops all regions of that country.
+levelsof year if insample, local(d3_years)
+levelsof ctry if has_climate, local(d3_ctries)
+foreach v in R S {
+    di as txt "D3: `v'"
+    forvalues h = -`pre_window'/`post_window' {
+        if `h' == -1 continue
+        d_rhs `v' `h' 1
+        foreach yy of local d3_years {
+            capture qui reghdfe `y' `X' if `c`v'_droughts' & year != `yy', ///
+                absorb(year ID_var) vce(cluster ID_var)
+            if !_rc post_d "D3_drop_year" `v' "`yy'" `h' `v'_droughts
+        }
+        foreach cc of local d3_ctries {
+            capture qui reghdfe `y' `X' if `c`v'_droughts' & ctry != "`cc'", ///
+                absorb(year ID_var) vce(cluster ID_var)
+            if !_rc post_d "D3_drop_country" `v' "`cc'" `h' `v'_droughts
+        }
+    }
+}
+
+* ---- D4 Is the difference between R and S significant? -------------------------
+* Both versions in one regression: the data are stacked twice (ver = 0: R,
+* ver = 1: S), every control and fixed effect is interacted with ver, and the
+* SEs are clustered by the original NUTS3 region (or bootstrapped by country),
+* so the covariance between the two estimates is taken into account.
+* Coefficient on drt = effect under R (equals D2a); on drt_S = S minus R.
+* Heatwave and flood controls are the same in both versions (S_heatwave =
+* R_heatwave, S_floods = R_floods); time-series operators do not work after
+* expand, so their lags and leads are stored as variables first.
+preserve
+foreach w in heatwave floods {
+    forvalues k = 0/4 {
+        gen byte _L`k'_`w' = L`k'.R_`w'
+    }
+    forvalues k = 1/`post_window' {
+        gen byte _F`k'_`w' = F`k'.R_`w'
+    }
+}
+gen byte inR = (`cR_droughts')
+gen byte inS = (`cS_droughts')
+keep if inR | inS
+expand 2, gen(ver)
+gen byte drt   = cond(ver == 0, R_droughts, S_droughts)
+gen byte drt_S = drt * ver
+gen byte inst  = cond(ver == 0, inR, inS)
+egen long idver = group(ID_var ver)
+forvalues h = -`pre_window'/`post_window' {
+    if `h' == -1 continue
+    lp_vars output `h'
+    local C `lags'
+    foreach w in heatwave floods {
+        local C `C' _L0_`w' _L1_`w' _L2_`w' _L3_`w' _L4_`w'
+        if `h' >= 1 {
+            forvalues k = 1/`h' {
+                local C `C' _F`k'_`w'
+            }
+        }
+    }
+    di as txt "D4: h = `h'"
+    * NUTS3 clustering
+    capture qui reghdfe `y' drt drt_S i.ver#c.(`C') if inst, ///
+        absorb(idver year#ver) vce(cluster ID_var)
+    if !_rc {
+        post_d "D4_NUTS3" "R" "none" `h' drt "& ver == 0"
+        post_d "D4_NUTS3" "S_minus_R" "none" `h' drt_S
+    }
+    * wild cluster bootstrap by country: p-value for S minus R
+    capture qui areg `y' drt drt_S i.ver#c.(`C') i.ver#i.year if inst, ///
+        absorb(idver) vce(cluster ctry_id)
+    if !_rc {
+        local bb = _b[drt_S]
+        local NN = e(N)
+        capture qui boottest drt_S, reps(`reps') level(90) weighttype(webb) nograph seed(12345)
+        if !_rc post diag ("D4_wildboot") ("S_minus_R") ("none") (`h') ///
+            (`bb') (.) (r(p)) (`NN') (.)
+    }
+}
+restore
+
+* ---- D5 Summer droughts vs other drought events -------------------------------
+* Same clean samples as in B; only the treated events are split by whether the
+* drought year includes a summer drought (R: Jul-Sep quarter, S: Jun-Aug season).
+if `have_summer' {
+    gen byte R_summer = (drought_jas_reg == 1)
+    gen byte S_summer = (drought_jja_reg_seas == 1)
+    foreach v in R S {
+        di as txt "D5: `v'"
+        forvalues h = -`pre_window'/`post_window' {
+            if `h' == -1 continue
+            d_rhs `v' `h' 1
+            capture qui reghdfe `y' `X' if `c`v'_droughts' & !(`v'_droughts == 1 & `v'_summer == 0), ///
+                absorb(year ID_var) vce(cluster ID_var)
+            if !_rc post_d "D5_summer_events" `v' "none" `h' `v'_droughts
+            capture qui reghdfe `y' `X' if `c`v'_droughts' & !(`v'_droughts == 1 & `v'_summer == 1), ///
+                absorb(year ID_var) vce(cluster ID_var)
+            if !_rc post_d "D5_other_events" `v' "none" `h' `v'_droughts
+        }
+    }
+}
+else {
+    di as err "D5 skipped: drought_jas_reg / drought_jja_reg_seas not in the data."
+    di as err "Add the summer-only indicators to 01_prepare_data_local.do and rerun it."
+}
+
+postclose diag
+
+* ---- D6 Summary tables ------------------------------------------------------------
+preserve
+use "$output/spi/drought_diagnostics.dta", clear
+export delimited using "$output/spi/drought_diagnostics.csv", replace
+
+tempfile d_all d_full
+save `d_all'
+format h %3.0f
+format b se %7.2f
+format p %6.3f
+format N ntreat %6.0f
+
+* D2, D5: R and S side by side (b, p, number of treated events)
+di as res _n "D2, D5  drought -> output, NUTS3 clustering: R (calendar quarters) vs S (seasons)"
+di as txt    "        D2a as in part B; D2b without heatwave controls; D2c without drought"
+di as txt    "        events in a heatwave year; D5 summer-drought vs other drought events"
+keep if inlist(substr(check, 1, 2), "D2", "D5")
+keep check version h b p ntreat
+reshape wide b p ntreat, i(check h) j(version) string
+list check h bR pR ntreatR bS pS ntreatS, sepby(check) noobs abbreviate(8)
+
+* D4: S minus R from the stacked regression
+di as res _n "D4  S minus R (stacked regression): bR = effect under R, bdif = S - R,"
+di as txt    "    pdif = p-value with NUTS3 clustering, pwb = wild bootstrap by country"
+use `d_all', clear
+keep if inlist(check, "D4_NUTS3", "D4_wildboot")
+gen str3 m = cond(check == "D4_wildboot", "wb", cond(version == "R", "R", "dif"))
+keep m h b se p
+reshape wide b se p, i(h) j(m) string
+format bR bdif sedif %7.2f
+format pdif pwb %6.3f
+list h bR bdif sedif pdif pwb, noobs
+
+* D3: leave one out
+di as res _n "D3  leave one out: b_full = full-sample estimate (D2a); smallest and"
+di as txt    "    largest estimate with the unit left out; how many of them are positive"
+use `d_all', clear
+keep if check == "D2a_as_in_B"
+keep version h b
+rename b b_full
+save `d_full'
+use `d_all', clear
+keep if inlist(check, "D3_drop_year", "D3_drop_country") & !missing(b)
+merge m:1 version h using `d_full', keep(master match) nogenerate
+bysort check version h (b): gen double b_min = b[1]
+by check version h: gen double b_max = b[_N]
+by check version h: gen omit_min = omitted[1]
+by check version h: gen omit_max = omitted[_N]
+by check version h: egen int n_pos = total(b > 0)
+by check version h: gen int n_runs = _N
+by check version h: keep if _n == 1
+replace check = subinstr(check, "D3_drop_", "", 1)
+rename (version omit_min omit_max n_pos n_runs) (ver at_min at_max npos runs)
+format b_full b_min b_max %7.2f
+format h npos runs %3.0f
+format check %-7s
+format ver %3s
+format at_min at_max %6s
+list check ver h b_full b_min at_min b_max at_max npos runs, noobs clean
+restore
 
 
 *******************************************************************************

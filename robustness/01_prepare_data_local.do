@@ -488,6 +488,8 @@ tab year, sum(indicator_rainfall_reg) means   // AV
 egen byte n_drought_reg_valid = count(indicator_rainfall_reg), by(ID_var year)   // AV
 egen byte drought_event_reg = max(indicator_rainfall_reg), by(ID_var year)   // AV
 replace drought_event_reg = . if drought_event_reg == 0 & n_drought_reg_valid < 4   // AV
+* Summer drought: the July-September quarter (row of August; used in 07, part D5)   // AV
+egen byte drought_jas_reg = max(cond(quarter == 3, indicator_rainfall_reg, .)), by(ID_var year)   // AV
 
 * Region x quarter groups without a regional SPI. Expected: 0.
 egen byte _tag = tag(grp_rq)   // AV
@@ -507,6 +509,8 @@ tab year, sum(indicator_rainfall_reg_seas) means   // AV
 egen byte n_drought_seas_valid = count(indicator_rainfall_reg_seas), by(ID_var year)   // AV
 egen byte drought_event_reg_seas = max(indicator_rainfall_reg_seas), by(ID_var year)   // AV
 replace drought_event_reg_seas = . if drought_event_reg_seas == 0 & n_drought_seas_valid < 4   // AV
+* Summer drought: the June-August season (row of August; used in 07, part D5)   // AV
+egen byte drought_jja_reg_seas = max(cond(meteo_quarter == 3, indicator_rainfall_reg_seas, .)), by(ID_var year)   // AV
 
 * Region x season groups without a regional SPI. Expected: 0.
 egen byte _tag = tag(grp_rs)   // AV
@@ -535,6 +539,15 @@ assert !missing(SPI_drought_reg_seas) if !missing(pr_season) & ///
 * distribution fits (log of 11 Dec 2026: 0.073)
 sum indicator_rainfall indicator_rainfall_reg indicator_rainfall_reg_seas   // AV
 sum indicator_rainfall_reg indicator_rainfall_reg_seas if inrange(year, 1991, 2020)   // AV
+
+* Which season / quarter makes a year a drought year (estimation years)
+tab meteo_quarter indicator_rainfall_reg_seas if inrange(year,1995,2022), row
+tab quarter       indicator_rainfall_reg      if inrange(year,1995,2022), row
+
+* Overlap of the summer drought with the summer heatwave
+* (the August row carries both JJA and JAS)
+tab indicator_rainfall_reg_seas hotsummer_2C if meteo_quarter == 3 & inrange(year,1995,2022), row
+tab indicator_rainfall_reg      hotsummer_2C if quarter == 3       & inrange(year,1995,2022), row
 
 **************** convert the quarterly data in annual series 
 
@@ -581,7 +594,7 @@ bysort Territory_ID year: keep if _n == 1   // AV: any row: all kept variables a
 isid Territory_ID year                      // AV: check: exactly one row per region-year
 
 keep Territory_ID Country_ID name_latn year drought_event flood_event_monthlyaccum flood_event_max3days ///
-      drought_event_reg drought_event_reg_seas flood_event_max3days_reg flood_event_monthlyaccum_reg /// AV: regional SPI
+      drought_event_reg drought_event_reg_seas drought_jas_reg drought_jja_reg_seas flood_event_max3days_reg flood_event_monthlyaccum_reg /// AV: regional SPI
      hotwinter_2C hotsummer_2C hotautumn_2C hotspring_2C hotsummer_175C hotwinter_175C hotautumn_175C hotspring_175C hotsummer_225C hotwinter_225C hotautumn_225C hotspring_225C Baseline_climate   // AV: regional SPI variables added
 
 * Diagnostics: count missing annual outcomes/event classifications before merging macro data.
@@ -598,6 +611,8 @@ label variable drought_event_reg_seas       "Drought event: regional SPI, meteor
 label variable flood_event_max3days_reg     "Flood event: regional SPI (AV)"   // AV
 label variable flood_event_monthlyaccum_reg "Flood event robust check: regional SPI (AV)"   // AV
 label variable drought_event_reg            "Drought event: regional SPI (AV)"   // AV
+label variable drought_jas_reg              "Summer drought, Jul-Sep quarter: regional SPI (AV)"   // AV
+label variable drought_jja_reg_seas         "Summer drought, Jun-Aug season: regional SPI (AV)"   // AV
 
 label variable hotsummer_2C "Heatwave summer 2Celcius: Baseline"
 label variable hotsummer_175C "Heatwave summer 1.75Celcius: Robustness check"
@@ -615,6 +630,8 @@ label variable hotautumn_2C "Heatwave autumn 2Celcius"
 label variable hotautumn_175C "Heatwave autumn 1.75Celcius"
 label variable hotautumn_225C "Heatwave  autumn 2.25Celcius"
 
+* AV: does the summer drought overlaps with the heatwaves much more under seasons?
+pwcorr drought_event_reg drought_event_reg_seas hotsummer_2C if inrange(year,1995,2022)
 
 ****** merge with macro dataset
 

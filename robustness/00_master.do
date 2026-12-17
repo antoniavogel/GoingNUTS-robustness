@@ -2,18 +2,32 @@
 clear all
 version 19.5
 set seed 12345
-global repo   "$github_folder/GoingNUTS"
+
+* Paths
+global repo   "$github_folder/GoingNUTS-robustness"
 global robust "$repo/robustness"
 global output "$robust/output"
+
+* Create the output folder and its subfolders if they don't exist (output/ is in .gitignore)
+* (the parent folder comes first, so mkdir can create the subfolders inside it)
+foreach d in "$output" "$output/main" "$output/authors" "$output/descriptives" "$output/spi" "$output/robust" {
+    mata: st_local("exists", strofreal(direxists("`d'")))
+    if !`exists' mkdir "`d'"
+}
+
 cd "$repo"
 sysdir set PLUS "$robust/ado"
+* Index the Mata libraries in the new PLUS folder: without this, boottest
+* (lboottest.mlib) fails with "boottest_stata() not found" in a fresh Stata
+* session, and the "capture qui boottest" calls in 06 and 07 fail silently
+mata: mata mlib index
 
 do "$robust/01_prepare_data_local.do"     
-do "$robust/02_main_analysis.do"
-do "$robust/02a_authors_sample.do"
-do "$robust/04_descriptives.do"
+*do "$robust/02_main_analysis.do"
+*do "$robust/02a_authors_sample.do"
+*do "$robust/04_descriptives.do"
 *do "$robust/05_alternative_estimation.do"
-do "$robust/06_spi_comparison.do"
-do "$robust/06b_maps.do"
+*do "$robust/06_spi_comparison.do"
+*do "$robust/06b_maps.do"
 do "$robust/07_hazard_specific.do"
-do "$robust/08_corrected_figure.do"
+*do "$robust/08_corrected_figure.do"
