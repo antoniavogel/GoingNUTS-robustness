@@ -1,25 +1,25 @@
-*******************************************************************************
-*  05_alternative_estimation.do  -  alternative inference and specifications
-*
-*  2A Same point estimates, different standard errors (clustering levels,
-*     Driscoll-Kraay, wild cluster bootstrap by country, Conley)
-*  2B Different specifications (country x year FE, spillovers, clean windows,
-*     standard LP on all observations)
-*  2C Leave one event year out
-*  3  Summary tables and graphs R1-R3
-*
-*  Output: $output/05_alternative_estimation.log,
-*          $output/robustness_results.dta / .csv, graphs R1-R3
-*******************************************************************************
 
 capture log close
 log using "$output/05_alternative_estimation.log", replace text
 
+*******************************************************************************
+*  05_alternative_estimation.do  -  alternative inference and specifications
+*
+*  1.1 Same point estimates, different standard errors (clustering levels,
+*      Driscoll-Kraay, wild cluster bootstrap by country, Conley)
+*  1.2 Different specifications (country x year FE, spillovers, clean windows,
+*      standard LP on all observations)
+*  1.3 Leave one event year out
+*  2  Summary tables and graphs R1-R3
+*
+*  Output: $output/05_alternative_estimation.log,
+*          $output/robust/robustness_results.dta / .csv, graphs R1-R3
+*******************************************************************************
+
 include "$robust/03_setup.do"
 
-
 *******************************************************************************
-* PART 2 Alternative inference and alternative estimators
+* PART 1 Alternative inference and alternative estimators
 *******************************************************************************
 
 * Write results to the same folder that Part 3 reads from ($output)
@@ -28,34 +28,12 @@ capture postclose results
 postfile results str5 block str40 method str14 dv str10 hazard int h ///
     double(b se lo hi) long N double p using "$output/robust/robustness_results.dta", replace
 
-if `have_coords' {
-    * nuts3_centroids.dta: area-weighted polygon centroids (WGS84) of the
-    * GISCO NUTS 2024 regions (nuts3_2024_rg_03m.gpkg); vars Territory_ID lon lat
-    merge m:1 Territory_ID using "$robust/nuts3_centroids.dta", keep(master match) keepusing(lon lat)
+* Add centroids data
+merge m:1 Territory_ID using "$robust/nuts3_centroids.dta", ///
+    assert(match using) keep(match) keepusing(lon lat) nogen
+xtset ID_var year
 
-    * The panel may use older NUTS codes than 2024. Report what did not match ...
-    qui count if _merge == 1
-    di as res _n "Region-years whose NUTS3 code has no 2024 centroid: " r(N)
-    if r(N) > 0 tab Territory_ID if _merge == 1
-    gen byte coord_source = (_merge == 3)
-    drop _merge
-
-    * ... and give unmatched regions the mean centroid of their matched NUTS2
-    * siblings (approximate; flagged with coord_source = 2)
-    foreach v in lat lon {
-        bysort nuts2: egen _m_`v' = mean(`v')
-        replace `v' = _m_`v' if missing(`v')
-        drop _m_`v'
-    }
-    replace coord_source = 2 if coord_source == 0 & !missing(lat)
-    label define coord_source 0 "none" 1 "exact NUTS3 match" 2 "NUTS2 sibling mean"
-    label values coord_source coord_source
-    di as res "Coordinates by source (region-years):"
-    tab coord_source
-    xtset ID_var year
-}
-
-* ---- 2A  Same regression as the paper, different standard errors -----------
+* ---- 1.1  Same regression as the paper, different standard errors -----------
 di as res _n(2) "======================  PART 2A: INFERENCE  ======================"
 local acreg_shown 0     // show acreg's full error message once
 local boot_shown  0     // show boottest's full output once if it returns no p-value
@@ -92,12 +70,11 @@ foreach z of local hazards {
             capture qui xtscc `y' `X' yr_* if `c', fe lag(`dkl')
             if !_rc post_b SE "6 Driscoll-Kraay" `dv' `z' `h' treat
 
-            * 7: wild cluster bootstrap at country level (27 clusters)
+            * 7: wild cluster bootstrap at country level (about 20 clusters)
             *    The p-value is always stored. The 90% CI is stored when boottest
             *    returns one (it can be unbounded with few clusters -> missing).
-            *    areg instead of reghdfe: boottest returned no results after reghdfe
-            *    (all p-values missing in the last run). Same estimator: region FE
-            *    absorbed, year FE as dummies.
+            *    areg instead of reghdfe: boottest allows only one set of 
+			*    absorbed fixed effects. Region FE absorbed, year FE as dummies.
             capture qui areg `y' `X' i.year if `c', absorb(ID_var) vce(cluster ctry_id)
             if !_rc {
                 local bb = _b[treat]
@@ -134,7 +111,7 @@ foreach z of local hazards {
             if `have_coords' {
                 capture qui acreg `y' `X' if (`c') & !missing(lat, lon), id(ID_var) time(year) ///
                     pfe1(ID_var) pfe2(year) spatial latitude(lat) longitude(lon) ///
-                    dist(`conley_km') lag(`dkl') bartlett
+                    dist(`conley_km') lag(`dkl') hac bartlett
                 if _rc {
                     local rca = _rc
                     di as err "acreg failed (rc = `rca'): `z' `dv' h = `h'"
@@ -142,7 +119,7 @@ foreach z of local hazards {
                         di as err "---- full acreg output for this first failure ----"
                         capture noisily acreg `y' `X' if (`c') & !missing(lat, lon), id(ID_var) time(year) ///
                             pfe1(ID_var) pfe2(year) spatial latitude(lat) longitude(lon) ///
-                            dist(`conley_km') lag(`dkl') bartlett
+                            dist(`conley_km') lag(`dkl') hac bartlett
                         local acreg_shown 1
                     }
                 }
@@ -152,7 +129,7 @@ foreach z of local hazards {
     }
 }
 
-* ---- 2B  Alternative specifications (point estimates change) --------------
+* ---- 1.2  Alternative specifications (point estimates change) --------------
 *      All with NUTS3 clustering, so differences come from the point estimates
 di as res _n(2) "======================  PART 2B: SPECIFICATIONS  ======================"
 
@@ -166,11 +143,11 @@ foreach z of local hazards {
             local X treat `lags' `ctrl_`z''
             local c `cond_`z''
 
-            * 0: exact replication of the paper (pre-period zero by construction)
+            * 0: paper's specification on the corrected data (pre-period zero by construction)
             local lagsP `lags'
             if `h' < 0 local lagsP L1_`dv' L2_`dv' L3_`dv' L4_`dv'
             capture qui reghdfe `y' treat `lagsP' `ctrl_`z'' if `c', absorb(year ID_var) vce(cluster ID_var)
-            if !_rc post_b SPEC "0 Paper replication" `dv' `z' `h' treat
+            if !_rc post_b SPEC "0 Paper specification (corrected data)" `dv' `z' `h' treat
 
             * 1: baseline with informative pre-trend
             capture qui reghdfe `y' `X' if `c', absorb(year ID_var) vce(cluster ID_var)
@@ -188,11 +165,7 @@ foreach z of local hazards {
             capture qui reghdfe `y' `X' if (`c') & (treat==1 | nb2_`z'==0), absorb(year ID_var) vce(cluster ID_var)
             if !_rc post_b SPEC "4 Spatially clean controls" `dv' `z' `h' treat
 
-            * 5: drop region-years without climate data
-            capture qui reghdfe `y' `X' if (`c') & has_climate, absorb(year ID_var) vce(cluster ID_var)
-            if !_rc post_b SPEC "5 Only obs with climate data" `dv' `z' `h' treat
-
-            * 7: standard LP on all obs, no clean-control restriction. Controls for
+            * 5: standard LP on all obs, no clean-control restriction. Controls for
             *    lags of all hazards, other hazards in t, and leads of the shock up to
             *    t+h (Teulings & Zubanov 2014). Post-event horizons only.
             if `h' >= 0 {
@@ -232,7 +205,7 @@ foreach LL in 1 2 6 {
 }
 make_ccs `L' `post_window' `pre_window'      // back to the paper's window
 
-* ---- 2C  Leave one event year out (jackknife by event year) ----------------
+* ---- 1.3  Leave one event year out (jackknife by event year) ----------------
 *      Drops all observations dated t = that year (treated AND controls), so the
 *      episode no longer contributes. Its events still count as treatments when
 *      the clean-control indicators are built (conservative).
@@ -240,8 +213,7 @@ make_ccs `L' `post_window' `pre_window'      // back to the paper's window
 di as res _n(2) "======================  PART 2C: LEAVE ONE YEAR OUT  ======================"
 
 foreach z of local hazards {
-    if "`z'" == "heatwave" local yrs 2003 2018 2019 2021 2022
-    else qui levelsof year if clean_`z'==1 & year >= 1999, local(yrs)
+    qui levelsof year if clean_`z'==1 & year >= 1999, local(yrs)
     foreach dv of local dvs {
         di as txt "2C: `z' -> `dv'  (years: `yrs')"
         forvalues h = -`pre_window'/`post_window' {
@@ -269,12 +241,18 @@ foreach z of local hazards {
 
 postclose results
 
-
 *******************************************************************************
-* PART 3  Graphs and summary tables
+* PART 2  Graphs and summary tables
 *******************************************************************************
 
 use "$output/robust/robustness_results.dta", clear
+
+* Check: each method should have 9 estimates per horizon (3 hazards x 3 outcomes)
+tab method h if block=="SE"
+tab method h if block=="SPEC"
+count if missing(b)
+count if missing(p) & strpos(method, "Wild")
+
 export delimited using "$output/robust/robustness_results.csv", replace
 
 * ---- Summary: CI width relative to NUTS3 clustering (post-event horizons) ---
@@ -283,12 +261,6 @@ bysort hazard dv h: egen wbase = max(cond(block=="SE" & method=="1 NUTS3 (baseli
 gen wratio = width / wbase if block=="SE"
 * (missing counts as +infinity in Stata, so guard against missing bounds)
 gen sig = (lo > 0 | hi < 0) if h >= 0 & !missing(lo, hi)
-capture confirm variable p
-if _rc {
-    di as err "$output/robustness_results.dta has no p-values: it comes from an older run."
-    di as err "Run the whole do-file again so that Part 2 rewrites it."
-    exit 111
-}
 replace sig = (p < 0.10) if method == "7 Wild bootstrap country" & h >= 0 & !missing(p)
 
 di as res _n "90% CI width relative to NUTS3 clustering (mean / min / max over hazards, outcomes, h = 0..4)"

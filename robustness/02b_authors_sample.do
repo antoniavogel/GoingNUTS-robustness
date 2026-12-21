@@ -1,8 +1,8 @@
 capture log close
-log using "$output/02a_authors_sample.log", replace text
+log using "$output/02b_authors_sample.log", replace text
 
 ****************************************************************************
-*  02a_authors_sample.do: checks and Figure 3 comparison on AUTHORS' data
+*  02b_authors_sample.do: checks and Figure 3 comparison on AUTHORS' data
 *
 *  Runs on the authors' own final data set ($repo/Final_data.dta)
 *
@@ -18,7 +18,7 @@ log using "$output/02a_authors_sample.log", replace text
 *  9  Income groups: authors' terciles vs fixed terciles per region (Figure 6)
 *
 *  Needs: globals $repo and $output (set in 00_master.do)
-*  Output: $output/02a_authors_sample.log, $output/authors/Figure_3/4/5*.png
+*  Output: $output/02b_authors_sample.log, $output/authors/Figure_3/4/5*.png
 * 			$robust/maps/used_events.dta	
 ****************************************************************************
 

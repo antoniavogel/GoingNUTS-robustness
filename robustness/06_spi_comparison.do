@@ -6,7 +6,7 @@ log using "$output/06_spi_comparison.log", replace text
 *
 *  The authors fit one gamma distribution to all regions and months together,
 *  so wet regions get "floods" and dry regions "droughts" in many years. The
-*  region-specific SPI (01_prepare_data_local.do) fits one distribution per
+*  region-specific SPI (01_prepare_data.do) fits one distribution per
 *  region and calendar month (floods) or quarter (droughts).
 *  Heatwaves are unchanged, but their estimation sample changes too, because
 *  clean controls require "no event of any kind" in the window.
@@ -27,8 +27,8 @@ include "$robust/03_setup.do"
 
 capture confirm variable flood_event_max3days_reg drought_event_reg
 if _rc {
-    di as err "Final_data_unfiltered.dta has no regional-SPI events."
-    di as err "Run the updated 01_prepare_data_local.do first."
+    di as err "Final_data_AV.dta has no regional-SPI events."
+    di as err "Run the updated 01_prepare_data.do first."
     exit 111
 }
 

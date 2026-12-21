@@ -1,5 +1,5 @@
 ****************************************************************************
-*  03_setup.do  -  shared setup for 04, 05 and 06
+*  03_setup.do  -  shared setup for 04, 05, 06, 06b, 07
 *
 *  Not run on its own: the analysis files load it with
 *      include "$robust/03_setup.do"
@@ -8,7 +8,7 @@
 *
 *  Contents: settings, packages, helper programs (make_ccs, lp_vars, post_b),
 *  and PART 0: variables, hazards, clean-control flags, estimation samples.
-*  Needs $robust/Final_data_unfiltered.dta (from 01_prepare_data_local.do).
+*  Needs $robust/Final_data_AV.dta (from 01_prepare_data.do).
 ****************************************************************************
 
 local post_window 4
@@ -17,7 +17,7 @@ local L           4                // clean-control window used in the paper
 local dvs         output productivity investment
 local hazards     heatwave floods droughts
 local reps        999              // wild bootstrap draws
-local have_coords 1                // 1 = also run Conley SEs (needs nuts3_centroids.dta in $repo)
+local have_coords 1                // 1 = also run Conley SEs (needs nuts3_centroids.dta in $robust)
 local conley_km   200              // Conley distance cutoff in km
 
 
@@ -107,7 +107,7 @@ end
 * PART 0  Setup
 ****************************************************************************
 
-use "$robust/Final_data_unfiltered.dta", clear
+use "$robust/Final_data_AV.dta", clear
 * Keep ALL years in memory so that leads/lags and the clean-control flags can
 * see events before 1995 (climate data start in 1990). The paper's period
 * 1995-2022 is imposed only on the estimation sample (insample).
@@ -195,6 +195,8 @@ foreach z of local hazards {
 * treatment to missing outside 1995-2022 and rebuilding the flags (prefix CCSP).
 gen treat_paper = treat if insample
 make_ccs `L' `post_window' `pre_window' treat_paper CCSP
+* The authors' data have no 1994 row, so no 1995 event can be clean in their code
+replace CCSP_m`pre_window' = 0 if year == 1995
 foreach z of local hazards {
     gen clean_paper_`z' = (hz_`z'==1 & treat==1 & CCSP_`post_window'==1 & CCSP_m`pre_window'==1 & insample)
 }

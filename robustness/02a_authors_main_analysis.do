@@ -1,19 +1,19 @@
 capture log close
-log using "$output/02_main_analysis.log", replace text
+log using "$output/02a_authors_main_analysis.log", replace text
 
-***************************************************************************
-*  02_main_analysis: reruns the paper's main analysis unchanged, but on the reconstructed data, with all coding issues corrected:
+********************************************************************************
+*  02a_authors_main_analysis: reruns the paper's main analysis with the authors'
+*  specification on the reconstructed data, with these corrections:
 * - the clean-control windows see the full history from 1990 (no left-censoring);
 * - the 14 regions without climate data are not in the panel;
 * - zero-precipitation months are kept;
 * - probabilities are stored in double precision;
 * - the drought classification gap is closed;
 * - Figure 3 uses rebuilt clean controls.
-***************************************************************************
+********************************************************************************
 
 ************************* STATA Packages 
 **** STATA Packages 
-* packages (installed only if missing)
 foreach p in ftools reghdfe require estout {
     capture which `p'
     if _rc ssc install `p', replace
@@ -21,7 +21,7 @@ foreach p in ftools reghdfe require estout {
 
 **************** Local Projections with Difference in Difference (Main analysis and sectoral analysis)
 
-use "$robust/Final_data_unfiltered.dta", clear
+use "$robust/Final_data_AV.dta", clear
 
 /*
 %%%%%%%%%%%%%%%%%%%%%%%%%%%% Main ANALYSIS %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
@@ -95,7 +95,7 @@ replace predicted_hazard_heatwave =1 if hotsummer_2C ==1     // Summer heatwave
 gen treat = 0 //  common treatment variable showing hazard of any event in a particular year
 replace treat = 1 if predicted_hazard_droughts ==1 | predicted_hazard_floods == 1 | predicted_hazard_heatwave== 1
 
-* NEW: treatment dummies for the threshold robustness checks (Figure 3).
+* AV: treatment dummies for the threshold robustness checks (Figure 3).
 * Same definition as treat, only the heatwave threshold changes.
 gen predicted_hazard_heatwave175 = (hotsummer_175C == 1)
 gen predicted_hazard_heatwave225 = (hotsummer_225C == 1)
@@ -103,8 +103,6 @@ gen treat175 = (predicted_hazard_droughts==1 | predicted_hazard_floods==1 | pred
 gen treat225 = (predicted_hazard_droughts==1 | predicted_hazard_floods==1 | predicted_hazard_heatwave225==1)
 assert treat175 >= treat    // lower threshold: every 2C event is also a 1.75C event
 assert treat225 <= treat    // higher threshold: every 2.25C event is also a 2C event
-
-
 
 xtset ID_var year
 
@@ -132,7 +130,7 @@ forval j = 2/`pre_window' {
 	replace CCS_m`j' = 1 if CCS_m`i'==1 & L.CCS_m`i'==1
 	}
 
-* NEW: clean-control flags for treat175 and treat225 (prefixes CCS175_, CCS225_),
+* AV: clean-control flags for treat175 and treat225 (prefixes CCS175_, CCS225_),
 * built exactly like CCS_* above and, like them, before the year filter.
 foreach s in 175 225 {
 	local string "abs(L.treat`s')!=1"
@@ -476,7 +474,7 @@ preserve
 // 
 *Threshold 1.75 degree
 
-* NEW: use the 1.75 degree treatment and its own clean-control flags
+* AV: use the 1.75 degree treatment and its own clean-control flags
 * (built before the year filter, see top of file). They are swapped in only
 * inside this preserve/restore block, so the regressions below stay unchanged.
 qui replace treat = treat175
@@ -563,7 +561,7 @@ preserve
 // 
 *Threshold 2.25 degree
 
-* NEW: use the 2.25 degree treatment and its own clean-control flags
+* AV: use the 2.25 degree treatment and its own clean-control flags
 * (built before the year filter, see top of file). They are swapped in only
 * inside this preserve/restore block, so the regressions below stay unchanged.
 qui replace treat = treat225

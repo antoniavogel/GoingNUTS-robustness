@@ -1,0 +1,43 @@
+****************************************************************************
+*  build_centroids.do: centroid (lon, lat) of each NUTS3 region
+*
+*  Source: Eurostat GISCO, NUTS 2021, level 3, scale 1:3 million, EPSG:4326
+*          (c) EuroGeographics for the administrative boundaries
+*  Needs:  globals $robust and $output (set in 00_master.do)
+*  Output: $robust/nuts3_centroids.dta (Territory_ID lon lat)
+****************************************************************************
+
+local shp NUTS_RG_03M_2021_4326_LEVL_3
+local url "https://gisco-services.ec.europa.eu/distribution/v2/nuts/shp"
+
+* download and unzip into the output folder (not tracked by git)
+local cwd `"`c(pwd)'"'
+capture mkdir "$output/nuts2021"
+cd "$output/nuts2021"
+copy "`url'/`shp'.shp.zip" "`shp'.zip", replace
+unzipfile "`shp'.zip", replace
+
+* convert to Stata; _CX and _CY are the polygon centroids (here: degrees)
+spshape2dta "`shp'", saving(nuts3_2021) replace
+use "nuts3_2021.dta", clear
+cd "`cwd'"
+
+gen double lon = _CX
+gen double lat = _CY
+capture spset, clear
+rename NUTS_ID Territory_ID
+keep Territory_ID lon lat
+label variable lon "Longitude of NUTS3 centroid (degrees)"
+label variable lat "Latitude of NUTS3 centroid (degrees)"
+isid Territory_ID
+save "$robust/nuts3_centroids.dta", replace
+
+* check against the panel
+use "$robust/Final_data_AV.dta", clear
+keep Territory_ID
+duplicates drop
+merge 1:1 Territory_ID using "$robust/nuts3_centroids.dta"
+tab _merge
+list Territory_ID if _merge == 1, noobs     // panel regions without centroid
+sum lon lat if _merge == 3
+list Territory_ID lon lat if inlist(Territory_ID, "DE212", "FR101", "PT170"), noobs

@@ -528,7 +528,7 @@ if `have_summer' {
 }
 else {
     di as err "D5 skipped: drought_jas_reg / drought_jja_reg_seas not in the data."
-    di as err "Add the summer-only indicators to 01_prepare_data_local.do and rerun it."
+    di as err "Add the summer-only indicators to 01_prepare_data.do and rerun it."
 }
 
 postclose diag

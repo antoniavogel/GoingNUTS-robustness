@@ -11,7 +11,7 @@ log using "$output/04_descriptives.log", replace text
 *  1.3 Compound events       1.7 Correlation table a la Schoetz (2025)
 *
 *  Output: $output/04_descriptives.log, D1/D2 graphs,
-*          $output/schoetz_correlation_table.csv
+*          $output/descriptives/schoetz_correlation_table.csv
 ****************************************************************************
 
 include "$robust/03_setup.do"
@@ -27,12 +27,11 @@ tab year if !missing(hotsummer_2C), missing   // years with climate data
 count if insample
 local Nall = r(N)
 count if !has_climate & insample
-di as txt "Region-years without climate data (coded as 'no event' in the paper): " r(N) " of " `Nall'
+di as txt "Region-years without climate data: " r(N) " of " `Nall'
 
 * region-years in 1995-2022 without GDP (drop out of all regressions)
 count if missing(output) & insample
 tab Territory_ID if missing(output) & insample
-tab year if missing(output) & insample
 
 * ---- 1.1 Event frequency over time (common shocks / spatial clustering) --
 preserve
@@ -84,34 +83,44 @@ local n0 = r(N)
 qui count if treat==0 & has_climate & CCS_`post_window'==1 & CCS_m`pre_window'==1
 di as txt "No-event region-years kept as clean controls: " r(N) " of " `n0'
 
-* ---- Comparison with the paper (275 heatwaves, 316 floods, 326 droughts) -
+* Effect of cutting the sample at 1995 before building the clean-control flags
 foreach z of local hazards {
-    di as res _n "`z'"
-    * (1) clean events (authors' rule) without outcome data, e.g. the restored region-years
-    count if clean_paper_`z'==1 & missing(output)
-    * (2) clean events in 1995-1998 (no lagged GDP -> never in the regression)
-    count if clean_paper_`z'==1 & year < 1999
-    * (3) clean events that actually enter the h = 0 regression (authors' rule)
-    local condP ((treat==1 & hz_`z'==1) | treat==0) & CCSP_`post_window'==1 & CCSP_m`pre_window'==1 & insample
-    qui reghdfe D0output treat L1_output L2_output L3_output L4_output `ctrl_`z'' if `condP', absorb(year ID_var)
-    count if e(sample) & treat==1
+    gen byte _wrong  = clean_paper_`z'==1 & clean_`z'==0
+    gen byte _missed = clean_paper_`z'==0 & clean_`z'==1
+    assert inrange(year, 1996, 1999) if _wrong
+    assert year == 1995 if _missed
+    di as res _n "`z': wrongly clean under the authors' rule, by year"
+    tab year if _wrong
+    di as res "`z': clean, but missed by the authors' rule (1995)"
+    count if _missed
+    drop _wrong _missed
 }
 
+* ---- Comparison with the paper (275 heatwaves, 316 floods, 326 droughts) -
+* Clean events under the authors' rule: how many enter the h = 0 regression?
 foreach z of local hazards {
+    di as res _n "`z': clean events under the authors' rule"
+    qui count if clean_paper_`z'==1 & missing(output)
+    di as txt "  without GDP data:                             " r(N)
+    qui count if clean_paper_`z'==1 & year < 1999
+    di as txt "  in 1995-1998 (GDP lags missing):              " r(N)
+
     local condP ((treat==1 & hz_`z'==1) | treat==0) & CCSP_`post_window'==1 & CCSP_m`pre_window'==1 & insample
     qui reghdfe D0output treat L1_output L2_output L3_output L4_output `ctrl_`z'' if `condP', absorb(year ID_var)
-    di as res _n "`z'"
-    count if e(sample) & treat==1                       // clean events in the regression (authors' rule)
-    count if e(sample) & treat==1 & clean_`z'==0        // ... not clean with the full history
-    count if e(sample) & treat==0 & !(CCS_`post_window'==1 & CCS_m`pre_window'==1)  // controls not clean with the full history
+    qui count if e(sample) & treat==1
+    di as txt "  used in the h = 0 regression:                 " r(N)
+    qui count if e(sample) & treat==1 & clean_`z'==0
+    di as txt "    of these, not clean with the full history:  " r(N)
+    qui count if e(sample) & treat==0 & !(CCS_`post_window'==1 & CCS_m`pre_window'==1)
+    di as txt "  controls not clean with the full history:     " r(N)
 }
 
 * Is the selection of clean events related to climate zone or income?
 foreach z of local hazards {
     di as res _n "`z': events by baseline climate, all vs. clean (column %)"
-    tab Baseline_climate clean_`z' if hz_`z'==1, col nofreq
+    tab Baseline_climate clean_`z' if hz_`z'==1 & insample, col nofreq
     di as res "`z': events by income group, all vs. clean (column %)"
-    tab Income_group clean_`z' if hz_`z'==1, col nofreq
+    tab Income_group clean_`z' if hz_`z'==1 & insample, col nofreq
 }
 
 * All vs clean events by year
@@ -126,7 +135,7 @@ foreach z of local hazards {
     twoway (bar hz_`z' year, color(gs12) barwidth(0.8)) ///
            (bar clean_paper_`z' year, color(eltblue) barwidth(0.8)) ///
            (bar clean_`z' year, color(navy) barwidth(0.5)), ///
-        legend(order(1 "all events" 2 "clean events used by the authors" ///
+        legend(order(1 "all events" 2 "clean under the authors' rule" ///
                      3 "clean events, full history checked") rows(1) size(small) pos(6)) ///
         ytitle("number of NUTS3 regions") xtitle("") ///
 		xline(1998.5, lcolor(gs8) lpattern(dash)) 
@@ -252,8 +261,7 @@ sort ID_var year
 * Variables: residuals of the LP regression (output, h = 0 and h = 4) on all
 *   region-years with climate data, the h = 0 residuals with country x year FE,
 *   and the three hazard dummies net of the EU-wide year mean.
-* Output: log + $output/schoetz_correlation_table.csv
-* Runtime: about a minute per variable (loop over ~660,000 region pairs)
+* Output: log + $output/descriptives/schoetz_correlation_table.csv
 local minobs 2          // pairs need at least 2 common observations, as in Schoetz
 
 capture mata: mata drop tomat() pairrho()
@@ -305,8 +313,10 @@ program rhorow
     matrix rownames R = `names' `name'
 end
 
+* merge with NUTS 2021 centroids
 preserve
-merge m:1 Territory_ID using "$robust/nuts3_centroids.dta", keep(master match) keepusing(lon lat) nogen
+merge m:1 Territory_ID using "$robust/nuts3_centroids.dta", ///
+	keep(master match) keepusing(lon lat) nogen
 keep if insample
 
 * residuals of the LP regression on all region-years (no clean-control filter)
@@ -389,12 +399,6 @@ foreach v of local schvars {
 }
 capture mata: mata drop Y P
 
-* baseline vs country x year FE residuals side by side (h = 0)
-matrix T1 = R_res0, R_res0_cy
-matrix coleq T1 = yearFE yearFE yearFE yearFE cyFE cyFE cyFE cyFE
-di as res _n "Residuals h = 0: year FE vs country x year FE"
-matlist T1, format(%9.3f)
-
 * one csv with all tables
 local first 1
 foreach v of local schvars {
@@ -416,6 +420,5 @@ order variable group
 export delimited using "$output/descriptives/schoetz_correlation_table.csv", replace
 restore
 sort ID_var year
-*/
 
 log close
