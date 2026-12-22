@@ -4,9 +4,8 @@
 *  For each region: share of years 1995-2022 with a flood / drought, under the
 *  pooled SPI (authors) and the regional SPI. Same colour scale in all maps.
 *
-*  Needs:  GISCO NUTS 2024 polygons, level 3, scale 1:3 million, EPSG:3035
-*          (equal-area projection for Europe), as ESRI shapefile in $robust/maps:
-*          NUTS_RG_03M_2024_3035_LEVL_3.shp (+ .dbf, .shx, .prj)
+*  Needs:  $robust/maps/nuts3_2021.dta and nuts3_2021_shp.dta: GISCO NUTS 2021
+*          polygons (WGS84), created by build_centroids.do; projected in geoplot
 *          Packages geoplot, palettes, colrspace, moremata (SSC)
 *  Output: $output/06b_maps.log, $output/spi/M1_<hazard>_<version>.png
 *******************************************************************************
@@ -49,27 +48,15 @@ restore
 
 
 *******************************************************************************
-* 2  Polygons: convert the shapefile once, then load as geoframe
+* 2  Polygons: NUTS 2021 (same version as the panel), from build_centroids.do
 *******************************************************************************
 
-capture confirm file "$robust/maps/nuts3_2024.dta"
-if _rc {
-    local cwd `c(pwd)'
-    cd "$robust/maps"
-    spshape2dta "NUTS_RG_03M_2024_3035_LEVL_3", saving(nuts3_2024) replace
-    cd "`cwd'"
-}
-
 capture frame drop nuts3
+geoframe create nuts3 "$robust/maps/nuts3_2021.dta"
 
-geoframe create nuts3 "$robust/maps/nuts3_2024.dta"
-	
+* every panel region has a polygon; polygons outside the panel stay unmatched
 frame nuts3 {
-    merge 1:1 NUTS_ID using `freq'
-    di as txt "Panel regions without a 2024 polygon (older NUTS codes; not shown on the map):"
-    list NUTS_ID if _merge == 2, noobs
-    drop if _merge == 2
-    drop _merge
+    merge 1:1 NUTS_ID using `freq', assert(master match) nogen
 }
 
 
@@ -88,7 +75,7 @@ foreach z in floods droughts {
         geoplot ///
             (area nuts3 f_`z'_`v' if !missing(f_`z'_`v'), ///
                 cuts(`cuts') color(viridis, reverse) lcolor(white) lwidth(vvthin)), ///
-            legend(position(2)) graphregion(color(white))
+             legend(position(2)) graphregion(color(white)) project(albers 43 62 1 10 52)
         graph export "$output/spi/M1_`z'_`nm'.png", replace width(2000)
     }
 }
@@ -104,7 +91,7 @@ foreach z in floods droughts {
     geoplot ///
         (area nuts3 cat_`z' if !missing(f_`z'_P), discrete ///
             color(gs14 "253 174 97" navy) lcolor(white) lwidth(vvthin)), ///
-        legend(position(2)) graphregion(color(white))
+         legend(position(2)) graphregion(color(white)) project(albers 43 62 1 10 52)
     graph export "$output/spi/M2_`z'_used.png", replace width(2000)
 }
 

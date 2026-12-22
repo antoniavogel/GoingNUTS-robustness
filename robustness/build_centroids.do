@@ -4,7 +4,8 @@
 *  Source: Eurostat GISCO, NUTS 2021, level 3, scale 1:3 million, EPSG:4326
 *          (c) EuroGeographics for the administrative boundaries
 *  Needs:  globals $robust and $output (set in 00_master.do)
-*  Output: $robust/nuts3_centroids.dta (Territory_ID lon lat)
+*  Output: $robust/nuts3_centroids.dta (Territory_ID lon lat),
+*          $robust/maps/nuts3_2021.dta and nuts3_2021_shp.dta (polygons for 06b)
 ****************************************************************************
 
 local shp NUTS_RG_03M_2021_4326_LEVL_3
@@ -19,6 +20,11 @@ unzipfile "`shp'.zip", replace
 
 * convert to Stata; _CX and _CY are the polygon centroids (here: degrees)
 spshape2dta "`shp'", saving(nuts3_2021) replace
+
+* keep the polygons for the maps in 06b_maps.do
+copy "nuts3_2021.dta"     "$robust/maps/nuts3_2021.dta", replace
+copy "nuts3_2021_shp.dta" "$robust/maps/nuts3_2021_shp.dta", replace
+
 use "nuts3_2021.dta", clear
 cd "`cwd'"
 
