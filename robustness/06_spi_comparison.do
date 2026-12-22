@@ -17,20 +17,11 @@ log using "$output/06_spi_comparison.log", replace text
 *     country clustering, country x year FE, wild bootstrap by country (output)
 *  C  Graphs S1-S2 and summary table
 *
-*  Output: $output/06_spi_comparison.log, $output/spi_comparison.dta / .csv,
-*          graphs S1_*.png, S2_*.png
+*  Output: $output/06_spi_comparison.log,
+*          $output/spi/spi_comparison.dta / .csv, graphs $output/spi/S1_*.png, S2_*.png
 ****************************************************************************
 
-
-
 include "$robust/03_setup.do"
-
-capture confirm variable flood_event_max3days_reg drought_event_reg
-if _rc {
-    di as err "Final_data_AV.dta has no regional-SPI events."
-    di as err "Run the updated 01_prepare_data.do first."
-    exit 111
-}
 
 * ---- Hazards with the regional SPI -------------------------------------------
 gen hz_heatwave_reg = hz_heatwave                        // unchanged
@@ -38,8 +29,13 @@ gen hz_floods_reg   = (flood_event_max3days_reg == 1)
 gen hz_droughts_reg = (drought_event_reg == 1)
 gen treat_reg       = (hz_heatwave_reg==1 | hz_floods_reg==1 | hz_droughts_reg==1)
 
-sum treat_reg if has_climate    // mean = share of region-years with any event, regional SPI
-sum treat     if has_climate    // same for the pooled SPI, for comparison
+* Share of region-years with an event of any kind. The clean-control rule
+* needs no event of any kind from t-5 to t+4 (apart from the event in t
+* itself), so this share decides how many observations the LP-DiD can use.
+qui sum treat if has_climate
+di as txt "Share of region-years with any event, pooled SPI (authors): " %5.3f r(mean)
+qui sum treat_reg if has_climate
+di as txt "Share of region-years with any event, regional SPI:         " %5.3f r(mean)
 
 * clean-control flags for the regional definition (prefix CCSR)
 make_ccs `L' `post_window' `pre_window' treat_reg CCSR
@@ -56,8 +52,10 @@ gen treat_seas = (hz_heatwave==1 | hz_floods_reg==1 | hz_droughts_seas==1)
 make_ccs `L' `post_window' `pre_window' treat_seas CCSS
 local condS_droughts ((treat_seas==1 & hz_droughts_seas==1) | treat_seas==0) & CCSS_`post_window'==1 & CCSS_m`pre_window'==1 & insample
 gen clean_seas_droughts = (hz_droughts_seas==1 & treat_seas==1 & CCSS_`post_window'==1 & CCSS_m`pre_window'==1 & insample)
-count if clean_reg_droughts == 1      // clean drought events, regional (calendar quarters)
-count if clean_seas_droughts == 1     // clean drought events, regional (seasons)
+qui count if clean_reg_droughts == 1
+di as txt "Clean drought events, regional SPI, calendar quarters: " r(N)
+qui count if clean_seas_droughts == 1
+di as txt "Clean drought events, regional SPI, seasons:           " r(N)
 sort ID_var year
 
 *******************************************************************************
@@ -87,6 +85,7 @@ foreach z in floods droughts {
     tab hz_`z' hz_`z'_reg if has_climate, cell nofreq
 }
 
+di as res _n "droughts, regional SPI: calendar quarters (rows) vs seasons (columns)"
 tab hz_droughts_reg drought_event_reg_seas if has_climate, cell nofreq
 
 * ---- A2 Summary table --------------------------------------------------------
@@ -101,38 +100,9 @@ tab hz_droughts_reg drought_event_reg_seas if has_climate, cell nofreq
 * hot_all     share of all events in the hot climate tercile
 * clean       number of clean events (paper's rule, history from 1990)
 * hot_clean   share of clean events in the hot climate tercile
-
-capture mata: mata drop tomat() pairrho()
-mata:
-real matrix tomat(real matrix D)
-{
-    real scalar k
-    real matrix Y
-    Y = J(max(D[., 2]), max(D[., 1]), .)
-    for (k = 1; k <= rows(D); k++) Y[D[k, 2], D[k, 1]] = D[k, 3]
-    return(Y)
-}
-real matrix pairrho(real matrix Y, real scalar nmin)
-{
-    real scalar k, i, j, r
-    real colvector ok
-    real matrix P
-    k = cols(Y)
-    P = J(k*(k-1)/2, 4, .)
-    r = 0
-    for (i = 1; i < k; i++) {
-        for (j = i + 1; j <= k; j++) {
-            r++
-            ok = (Y[., i] :< .) :& (Y[., j] :< .)
-            P[r, .] = (i, j, ., sum(ok))
-            if (sum(ok) >= nmin) {
-                P[r, 3] = correlation(select((Y[., i], Y[., j]), ok))[2, 1]
-            }
-        }
-    }
-    return(P)
-}
-end
+* Heatwaves are defined in the same way in both versions, so their rows are
+* identical except for the clean events (the other hazards change the windows).
+* Mata functions tomat() and pairrho(): defined in 03_setup.do
 
 capture matrix drop SPI
 local rn
@@ -239,12 +209,19 @@ foreach z of local hazards {
                 lp_vars `dv' `h'
                 local X treat `lags' `ctrl_`z''
                 if "`ver'" == "regional" local X treat_reg `lags' `ctrl_`z''
-				if "`ver'" == "seasonal" local X treat_seas `lags' `ctrl_`z''
+                if "`ver'" == "seasonal" local X treat_seas `lags' `ctrl_`z''
                 local tv = word("`X'", 1)
 
                 * NUTS3 clustering (paper)
                 capture qui reghdfe `y' `X' if `c', absorb(year ID_var) vce(cluster ID_var)
-                if !_rc post_b `ver' "NUTS3" `dv' `z' `h' `tv'
+                local rc = _rc
+                if !`rc' post_b `ver' "NUTS3" `dv' `z' `h' `tv'
+
+                * size of the estimation sample (h = 0, output)
+                if !`rc' & `h' == 0 & "`dv'" == "output" {
+                    qui count if e(sample) & `tv'==1
+                    di as txt "    h = 0, output: N = " e(N) ", clean events in the regression = " r(N)
+                }
 
                 * country clustering
                 capture qui reghdfe `y' `X' if `c', absorb(year ID_var) vce(cluster ctry_id)

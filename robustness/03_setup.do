@@ -6,7 +6,8 @@
 *  ("include" instead of "do", so that the locals defined here - windows,
 *  hazard lists, estimation conditions - are available in the calling file).
 *
-*  Contents: settings, packages, helper programs (make_ccs, lp_vars, post_b),
+*  Contents: settings, packages, helper programs (make_ccs, lp_vars, post_b,
+*  Mata functions tomat and pairrho),
 *  and PART 0: variables, hazards, clean-control flags, estimation samples.
 *  Needs $robust/Final_data_AV.dta (from 01_prepare_data.do).
 ****************************************************************************
@@ -101,6 +102,44 @@ program define post_b
         (_b[`coef']) (_se[`coef']) ///
         (_b[`coef'] - `z'*_se[`coef']) (_b[`coef'] + `z'*_se[`coef']) (e(N)) ///
         (2*normal(-abs(_b[`coef']/_se[`coef'])))
+end
+
+* (4) Mata functions for the correlation tables a la Schoetz (04 and 06)
+capture mata: mata drop tomat() pairrho()
+mata:
+// long data (region index, year index, value) -> T x N matrix
+real matrix tomat(real matrix D)
+{
+    real scalar k
+    real matrix Y
+    Y = J(max(D[., 2]), max(D[., 1]), .)
+    for (k = 1; k <= rows(D); k++) Y[D[k, 2], D[k, 1]] = D[k, 3]
+    return(Y)
+}
+
+// correlation between all pairs of columns of Y, using the rows where both
+// are non-missing; missing if fewer than nmin common rows.
+// returns one row per pair: column index i, column index j, rho, n
+real matrix pairrho(real matrix Y, real scalar nmin)
+{
+    real scalar k, i, j, r
+    real colvector ok
+    real matrix P
+    k = cols(Y)
+    P = J(k*(k-1)/2, 4, .)
+    r = 0
+    for (i = 1; i < k; i++) {
+        for (j = i + 1; j <= k; j++) {
+            r++
+            ok = (Y[., i] :< .) :& (Y[., j] :< .)
+            P[r, .] = (i, j, ., sum(ok))
+            if (sum(ok) >= nmin) {
+                P[r, 3] = correlation(select((Y[., i], Y[., j]), ok))[2, 1]
+            }
+        }
+    }
+    return(P)
+}
 end
 
 ****************************************************************************

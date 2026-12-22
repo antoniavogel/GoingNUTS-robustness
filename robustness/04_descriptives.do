@@ -263,43 +263,7 @@ sort ID_var year
 *   and the three hazard dummies net of the EU-wide year mean.
 * Output: log + $output/descriptives/schoetz_correlation_table.csv
 local minobs 2          // pairs need at least 2 common observations, as in Schoetz
-
-capture mata: mata drop tomat() pairrho()
-mata:
-// long data (region index, year index, value) -> T x N matrix
-real matrix tomat(real matrix D)
-{
-    real scalar k
-    real matrix Y
-    Y = J(max(D[., 2]), max(D[., 1]), .)
-    for (k = 1; k <= rows(D); k++) Y[D[k, 2], D[k, 1]] = D[k, 3]
-    return(Y)
-}
-
-// correlation between all pairs of columns of Y, using the rows where both
-// are non-missing; missing if fewer than nmin common rows.
-// returns one row per pair: column index i, column index j, rho, n
-real matrix pairrho(real matrix Y, real scalar nmin)
-{
-    real scalar k, i, j, r
-    real colvector ok
-    real matrix P
-    k = cols(Y)
-    P = J(k*(k-1)/2, 4, .)
-    r = 0
-    for (i = 1; i < k; i++) {
-        for (j = i + 1; j <= k; j++) {
-            r++
-            ok = (Y[., i] :< .) :& (Y[., j] :< .)
-            P[r, .] = (i, j, ., sum(ok))
-            if (sum(ok) >= nmin) {
-                P[r, 3] = correlation(select((Y[., i], Y[., j]), ok))[2, 1]
-            }
-        }
-    }
-    return(P)
-}
-end
+* Mata functions tomat() and pairrho(): defined in 03_setup.do
 
 * add mean, Q25, Q75 and number of pairs of rho as a row to matrix R
 capture program drop rhorow
