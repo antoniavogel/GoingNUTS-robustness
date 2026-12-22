@@ -1,4 +1,4 @@
-* 00000019
+* 00000020
 *! version 1.0.0
 * Do not erase or edit this file
 * It is used by Stata to track the ado and help
@@ -996,4 +996,30 @@ f m\mf_mm_crosswalk.sthlp
 f m\mf_mm_read_csv.hlp
 f m\mf_mm_linbin2.hlp
 f m\mf_mm_loclin.hlp
+e
+S http://fmwww.bc.edu/repec/bocode/g
+N git.pkg
+D 22 Dec 2026
+U 20
+d 'GIT': module to manage git repositories
+d 
+d  git manages git repositories through a series of basic commands.
+d It installs, updates, lists and removes git repositories
+d containing Stata user-written programs.  An alternative to
+d sharing through ssc or net. Git repositories are saved in the
+d same location  as the ado and personal directories.
+d 
+d KW: git
+d KW: user-written code
+d KW: ado files
+d 
+d Requires: Stata version 12
+d 
+d Distribution-Date: 20140311
+d 
+d Author: Rodrigo Martell
+d Support: email rodrigo.martell@@gmail.com
+d 
+f g\git.ado
+f g\git.sthlp
 e

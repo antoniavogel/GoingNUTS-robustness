@@ -1,27 +1,46 @@
+/*==================================================
+project:       Comment on Usman, Gonzalez-Torres Fernandez and Parker,
+               "Going NUTS" (European Economic Review, 2025): robustness
+Do-file:       02b_authors_sample.do
+Purpose:       checks and Figure 3 comparison on the AUTHORS' own final
+               data set ($repo/Final_data.dta)
+Author:        Antonia Vogel
+E-mail:        antonia.vogel@kielinstitut.de
+url:           https://github.com/antoniavogel/GoingNUTS-robustness
+Dependencies:  ftools, reghdfe, boottest (ssc)
+----------------------------------------------------
+Creation Date:     17 Dec 2026
+Modification Date: 22 Dec 2026
+Do-file version:   01
+References:        Usman, Gonzalez-Torres Fernandez and Parker (2025),
+                   Figures 2-6; the authors' main_analysis.do
+Needs:             $repo/Final_data.dta (the authors' prepare_data.do)
+Output:            $output/02b_authors_sample.log
+                   $output/authors/Figure_3*.png, Figure_4*.png,
+                   Figure_5*.png, Figure_6*.png
+                   $output/authors/paper_irf.dta (for 08)
+                   $robust/maps/used_events.dta (for 06b)
+----------------------------------------------------
+Sections:
+  1  Clean events: reported number vs. events that enter the regression
+  2  Pre-trend coefficient: zero by construction
+  3  Sample: regions without climate data, gaps in the panel
+  4  Pooled indicators: persistence and concentration in hot regions
+  5  Figure 3 (heatwave thresholds 1.75 / 2.25 C): authors' code vs. clean
+     controls rebuilt from the redefined treatment
+  6  Floods and droughts: with vs. without the regions without climate data
+  7  Regions whose events are used (for the map in 06b_maps.do)
+  8  Inference on the authors' sample
+  9  Income groups: authors' terciles vs fixed terciles per region (Figure 6)
+==================================================*/
+
+/*==================================================
+              0: Program set up
+==================================================*/
 capture log close
 log using "$output/02b_authors_sample.log", replace text
 
-****************************************************************************
-*  02b_authors_sample.do: checks and Figure 3 comparison on AUTHORS' data
-*
-*  Runs on the authors' own final data set ($repo/Final_data.dta)
-*
-*  1  Clean events: reported number vs. events that enter the regression
-*  2  Pre-trend coefficient: zero by construction
-*  3  Sample: regions without climate data, gaps in the panel
-*  4  Pooled indicators: persistence and concentration in hot regions
-*  5  Figure 3 (heatwave thresholds 1.75 / 2.25 C): authors' code vs. clean
-*     controls rebuilt from the redefined treatment
-*  6  Floods and droughts: with vs. without the regions without climate data
-*  7  Regions whose events are used (for the map in 06b_maps.do)
-*  8  Inference on the authors' sample
-*  9  Income groups: authors' terciles vs fixed terciles per region (Figure 6)
-*
-*  Needs: globals $repo and $output (set in 00_master.do)
-*  Output: $output/02b_authors_sample.log, $output/authors/Figure_3/4/5*.png
-* 			$robust/maps/used_events.dta	
-****************************************************************************
-
+*----------0.1: Packages and data
 foreach p in ftools reghdfe {
     capture which `p'
     if _rc ssc install `p', replace
@@ -35,9 +54,7 @@ if _rc {
 }
 use "$repo/Final_data.dta", clear
 
-****************************************************************************
-* Authors' setup (main_analysis.do, lines 14-118)
-****************************************************************************
+*----------0.2: Authors' setup (main_analysis.do, lines 14-118)
 
 local post_window 4
 local pre_window  2
@@ -101,9 +118,9 @@ local ctrl_heatwave i.hotwinter_2C i.hotspring_2C i.hotautumn_2C
 local ctrl_floods
 local ctrl_droughts
 
-****************************************************************************
-* 1  Clean events: reported vs. used in the regression (h = 0)
-****************************************************************************
+/*==================================================
+              1: Clean events: reported vs. used in the regression (h = 0)
+==================================================*/
 * reported     all clean events 1995-2022 (paper: 275 / 316 / 326)
 * 1995_98      clean events in 1995-1998: no lagged GDP, never in regression
 * singletons   only clean observation of their region; dropped by reghdfe
@@ -147,9 +164,10 @@ matrix rownames CE = heatwave floods droughts
 matrix colnames CE = reported 1995_98 singletons no_outcome in_reg controls ctrl_noclim
 matlist CE, format(%9.0f)
 
-****************************************************************************
-* 2  Pre-trend coefficient (authors' specification): zero by construction
-****************************************************************************
+/*==================================================
+              2: Pre-trend coefficient (authors' specification)
+==================================================*/
+* Zero by construction:
 * Dm2output = y(t-2) - y(t-1) is an exact linear combination of the controls
 * y(t-1) and y(t-2): perfect fit (R2 = 1), coefficient and SE ~ 0.
 
@@ -162,9 +180,9 @@ foreach z in heatwave floods droughts {
     di as txt %10s "`z'" "   b = " %10.2e _b[treat] "   se = " %10.2e _se[treat] "   R2 = " %6.4f e(r2)
 }
 
-****************************************************************************
-* 3  Sample: regions without climate data, gaps in the panel
-****************************************************************************
+/*==================================================
+              3: Sample: regions without climate data, gaps in the panel
+==================================================*/
 
 di as res _n(2) "====== 3  SAMPLE ======"
 
@@ -183,9 +201,9 @@ list Territory_ID year _gap if _gap > 0 & !missing(_gap), noobs
 drop _noclim _tag _gap
 sort ID_var year
 
-****************************************************************************
-* 4  Pooled indicators: persistence and concentration in hot regions
-****************************************************************************
+/*==================================================
+              4: Pooled indicators: persistence, hot regions
+==================================================*/
 * P_e / P_noe  P(event in t | event / no event in t-1), region-years with climate data
 * hot_all      share of all events in the hot climate tercile
 * hot_clean    share of clean events (authors' rule) in the hot climate tercile
@@ -218,9 +236,10 @@ matrix colnames PI = P_e P_noe hot_all hot_clean
 matlist PI, format(%8.3f)
 drop _clim
 
-****************************************************************************
-* 5  Figure 3: heatwave thresholds, authors' code vs. rebuilt clean controls
-****************************************************************************
+/*==================================================
+              5: Figure 3: heatwave thresholds, authors' code vs.
+                 rebuilt clean controls
+==================================================*/
 * original: treatment redefined, clean-control flags still from 2 C events
 *           (exactly as in main_analysis.do, lines 426-595)
 * fixed:    flags rebuilt from the redefined treatment (authors' own loop)
@@ -283,9 +302,10 @@ foreach thr in 175 225 {
     }
 }
 
-****************************************************************************
-* 6  Floods and droughts: with vs. without the regions without climate data
-****************************************************************************
+/*==================================================
+              6: Floods and droughts: with vs. without the regions
+                 without climate data
+==================================================*/
 * all           authors' sample (Figures 4 and 5, output)
 * climate_only  same, but without the 14 regions without any climate data
 
@@ -356,9 +376,9 @@ foreach z in floods droughts {
     }
 }
 
-****************************************************************************
-* 7  Regions whose events are used (for the map in 06b_maps.do)
-****************************************************************************
+/*==================================================
+              7: Regions whose events are used (map in 06b_maps.do)
+==================================================*/
 * per region and hazard: 
 *	2 = at least one clean event used in the h = 0 regression; 
 *	1 = clean event(s), but none used (1995-1998, singleton or no outcome); *	0 = no clean event
@@ -366,13 +386,13 @@ foreach z in floods droughts {
 * marks the events, creates two dummies at the region-year level
 foreach z in floods droughts {
     local c (treat==1 & predicted_hazard_`z'==1 | treat==0) & `clean'
-    qui reghdfe D0output treat L(1/4).output if `c', absorb(year Territory_ID) // rerun same h=0 regression as part 1
+    qui reghdfe D0output treat L(1/4).output if `c', absorb(year Territory_ID) // rerun same h=0 regression as section 1
     gen byte used_`z'  = e(sample) & treat==1 //clean event inside estimation sample
     gen byte clean_`z' = treat==1 & predicted_hazard_`z'==1 & `clean' //clean event at all, whether used or not
 }
 
 * check that the samples match (event counts should equal in_req)
-count if used_floods      // should be 171, as in part 1
+count if used_floods      // should be 171, as in section 1
 count if used_droughts    // should be 90
 
 * collapses to regions, each dummy now means "this region has as least one such event in 1995-2022"
@@ -391,14 +411,14 @@ rename Territory_ID NUTS_ID
 save "$robust/maps/used_events.dta", replace
 restore
 
-*******************************************************************************
-* 8  Inference on the authors' sample
-*******************************************************************************
-* 8a How many independent shocks identify the effects? Clean events in the
+/*==================================================
+              8: Inference on the authors' sample
+==================================================*/
+* 8.1 How many independent shocks identify the effects? Clean events in the
 *    h = 0 regression by year and country. If they come from few years or
 *    countries, clustering by NUTS3 treats correlated events as independent,
 *    and a wild bootstrap by country rests on few treated clusters.
-* 8b p-values at h = 0 ... 4 under
+* 8.2 p-values at h = 0 ... 4 under
 *    NUTS3 clusters (paper) | country clusters, t(G-1) | wild bootstrap by
 *    country | country x year FE (coefficient and NUTS2-clustered p-value)
 
@@ -416,7 +436,7 @@ capture drop nuts2 nuts2_id
 gen nuts2 = substr(Territory_ID, 1, 4)
 egen nuts2_id = group(nuts2)
 
-* ---- 8a Distribution of the clean events ------------------------------------
+*----------8.1: Distribution of the clean events
 matrix IN = J(3, 7, .)
 local r 0
 foreach z in heatwave floods droughts {
@@ -463,7 +483,7 @@ matrix rownames IN = heatwave floods droughts
 matrix colnames IN = events years countries ctry_years top_year top_ctry G
 matlist IN, format(%9.2f)
 
-* ---- 8b p-values under alternative inference --------------------------------
+*----------8.2: p-values under alternative inference
 foreach z in heatwave floods droughts {
     local c (treat==1 & predicted_hazard_`z'==1 | treat==0) & `clean'
     matrix P = J(`post_window' + 1, 6, .)
@@ -501,7 +521,7 @@ foreach z in heatwave floods droughts {
     matlist P, format(%9.3f)
 }
 
-* ---- 8c Save the paper's estimates for the final figure (08_corrected_figure.do)
+*----------8.3: Save the paper's estimates for the final figure (08)
 * Paper specification on the authors' data: year FE, NUTS3 clusters, 90% CI.
 * Also heatwaves by baseline climate (Figure 2), for the appendix figure.
 capture postclose paper
@@ -532,9 +552,10 @@ forvalues k = 1/3 {
 postclose paper
 
 
-*******************************************************************************
-* 9  Income groups: authors' terciles vs fixed terciles per region (Figure 6)
-*******************************************************************************
+/*==================================================
+              9: Income groups: authors' terciles vs fixed terciles
+                 per region (Figure 6)
+==================================================*/
 * authors: xtile over all region-years (prepare_data.do, line 390), so the
 *          groups drift with GDP growth and depend on GDP in the event year
 * fixed:   terciles of each region's average GDP per capita in 1995-1999
@@ -544,7 +565,7 @@ di as res _n(2) "====== 9  INCOME GROUPS: AUTHORS' VS FIXED PER REGION ======"
 confirm variable gdp_per_capita
 quietly authors_ccs `L' `post_window' `pre_window'
 
-* ---- fixed groups --------------------------------------------------------
+*----------9.1: Fixed groups
 capture drop gdppc_9599 Income_group_fixed
 egen gdppc_9599 = mean(cond(inrange(year, 1995, 1999), gdp_per_capita, .)), by(Territory_ID)
 egen byte _tag = tag(Territory_ID) if !missing(gdppc_9599)
@@ -552,7 +573,7 @@ xtile _grp = gdppc_9599 if _tag == 1, n(3)
 egen Income_group_fixed = max(_grp), by(Territory_ID)
 drop _tag _grp
 
-* ---- descriptives for the text --------------------------------------------
+*----------9.2: Descriptives for the text
 egen _min = min(Income_group), by(Territory_ID)
 egen _max = max(Income_group), by(Territory_ID)
 egen byte _tag = tag(Territory_ID)
@@ -562,7 +583,7 @@ tab year Income_group if inlist(year, 1995, 2008, 2022), row
 tab Income_group Income_group_fixed, row
 drop _min _max _tag
 
-* ---- IRFs: output by hazard and income group, rolling vs fixed groups ------
+*----------9.3: IRFs: output by hazard and income group, rolling vs fixed
 * rolling: authors' terciles over all region-years (Income_group)
 * fixed:   terciles of each region's average GDP per capita in 1995-1999
 * Same specification as the paper (NUTS3 clusters, 90% CIs); h = -1 is the
@@ -638,3 +659,16 @@ graph export "$output/authors/Figure_6_floods_income.png", replace width(2400)
 restore
 
 log close
+exit
+/* End of do-file */
+
+><><><><><><><><><><><><><><><><><><><><><><><><><><><><><><><><><><><><><><><><
+
+Notes:
+1. Runs on the authors' data, not on Final_data_AV.dta from 01, so the
+   checks show what the paper's own sample contains.
+2. Run from 00_master.do, which sets $repo, $robust and $output.
+
+
+Version Control:
+01  22 Dec 2026  first complete version

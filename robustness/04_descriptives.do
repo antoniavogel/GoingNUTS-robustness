@@ -1,28 +1,46 @@
+/*==================================================
+project:       Comment on Usman, Gonzalez-Torres Fernandez and Parker,
+               "Going NUTS" (European Economic Review, 2025): robustness
+Do-file:       04_descriptives.do
+Purpose:       serial and spatial correlation of the events and of the
+               residuals (descriptive part)
+Author:        Antonia Vogel
+E-mail:        antonia.vogel@kielinstitut.de
+url:           https://github.com/antoniavogel/GoingNUTS-robustness
+Dependencies:  reghdfe (ssc); 03_setup.do
+----------------------------------------------------
+Creation Date:     04 Dec 2026
+Modification Date: 22 Dec 2026
+Do-file version:   01
+References:        Schoetz (2025), Nature, Matters Arising
+Needs:             $robust/Final_data_AV.dta (01, via 03_setup.do)
+                   $robust/nuts3_centroids.dta (build_centroids.do)
+Output:            $output/04_descriptives.log
+                   $output/descriptives/D1_*.png, D2_*.png
+                   $output/descriptives/schoetz_correlation_table.csv
+----------------------------------------------------
+Sections:
+  1.0 Sample                1.4 What the clean-control rule throws away
+  1.1 Events over time      1.5 Spatial clustering of the events
+  1.2 Serial correlation    1.6 Residuals of the paper's LP-DiD
+  1.3 Compound events       1.7 Correlation table a la Schoetz (2025)
+==================================================*/
+
+/*==================================================
+              0: Program set up
+==================================================*/
 set more off
 capture log close
 log using "$output/04_descriptives.log", replace text
 
-****************************************************************************
-*  04_descriptives.do: serial and spatial correlation (descriptive part)
-*
-*  1.0 Sample                1.4 What the clean-control rule throws away
-*  1.1 Events over time      1.5 Spatial clustering of the events
-*  1.2 Serial correlation    1.6 Residuals of the paper's LP-DiD
-*  1.3 Compound events       1.7 Correlation table a la Schoetz (2025)
-*
-*  Output: $output/04_descriptives.log, D1/D2 graphs,
-*          $output/descriptives/schoetz_correlation_table.csv
-****************************************************************************
-
 include "$robust/03_setup.do"
 
-****************************************************************************
-* PART 1  Descriptives
-****************************************************************************
+/*==================================================
+              1: Descriptives
+==================================================*/
+di as res _n(2) "======================  1: DESCRIPTIVES  ======================"
 
-di as res _n(2) "======================  PART 1: DESCRIPTIVES  ======================"
-
-* ---- 1.0 Sample ----------------------------------------------------------
+*----------1.0: Sample
 tab year if !missing(hotsummer_2C), missing   // years with climate data
 count if insample
 local Nall = r(N)
@@ -33,7 +51,7 @@ di as txt "Region-years without climate data: " r(N) " of " `Nall'
 count if missing(output) & insample
 tab Territory_ID if missing(output) & insample
 
-* ---- 1.1 Event frequency over time (common shocks / spatial clustering) --
+*----------1.1: Event frequency over time (common shocks / spatial clustering)
 preserve
 keep if has_climate
 collapse (mean) hz_heatwave hz_floods hz_droughts, by(year)
@@ -47,7 +65,7 @@ twoway (line hz_heatwave year, lcolor(red)) ///
 graph export "$output/descriptives/D1_event_share_by_year.png", replace
 restore
 
-* ---- 1.2 Serial correlation of events -----------------------------------
+*----------1.2: Serial correlation of events
 foreach z of local hazards {
     di as res _n "---- `z': serial correlation ----"
     di as txt "Transition probabilities  P(event in t | event in t-1)"
@@ -59,12 +77,12 @@ foreach z of local hazards {
     reghdfe hz_`z' L1_hz_`z' L2_hz_`z' if has_climate, absorb(ID_var year) vce(cluster ID_var)
 }
 
-* ---- 1.3 Compound events (same year) ------------------------------------
+*----------1.3: Compound events (same year)
 di as res _n "---- Co-occurrence of hazards in the same year ----"
 corr hz_heatwave hz_floods hz_droughts if has_climate
 tab hz_heatwave hz_droughts if has_climate, row
 
-* ---- 1.4 What the clean-control restriction throws away -----------------
+*----------1.4: What the clean-control restriction throws away
 di as res _n "---- Events kept by the clean-treatment / clean-control rule (L = `L') ----"
 foreach z of local hazards {
     qui count if hz_`z'==1 & has_climate
@@ -96,7 +114,7 @@ foreach z of local hazards {
     drop _wrong _missed
 }
 
-* ---- Comparison with the paper (275 heatwaves, 316 floods, 326 droughts) -
+* Comparison with the paper (275 heatwaves, 316 floods, 326 droughts):
 * Clean events under the authors' rule: how many enter the h = 0 regression?
 foreach z of local hazards {
     di as res _n "`z': clean events under the authors' rule"
@@ -144,7 +162,7 @@ foreach z of local hazards {
 restore
 
 
-* ---- 1.5 Spatial correlation of events ----------------------------------
+*----------1.5: Spatial correlation of events
 * Question: are events correlated across regions in the same year beyond the
 * EU-wide common shock that year FE remove? If yes, NUTS3 clustering treats
 * correlated observations as independent and understates the SEs.
@@ -201,7 +219,7 @@ foreach z of local hazards {
     reghdfe hz_`z' nb2_`z' nbc_`z' if has_climate, absorb(ID_var year) vce(cluster ID_var)
 }
 
-* ---- 1.6 Residuals of paper's LP-DiD: serial and spatial correlation ---
+*----------1.6: Residuals of paper's LP-DiD: serial and spatial correlation
 
 * run paper's LP-DiD, save residuals and run two checks
 foreach z of local hazards {
@@ -252,7 +270,7 @@ foreach z of local hazards {
 }
 sort ID_var year
 
-* ---- 1.7 Correlation table a la Schoetz (2025, Nature, Matters Arising) --
+*----------1.7: Correlation table a la Schoetz (2025, Nature, Matters Arising)
 * Spatial rows: for each pair of regions, correlation of their time series
 *   (over years); mean, Q25, Q75 within groups of pairs (country / NUTS1 /
 *   NUTS2 membership, distance bands from the NUTS3 centroids).
@@ -386,3 +404,16 @@ restore
 sort ID_var year
 
 log close
+exit
+/* End of do-file */
+
+><><><><><><><><><><><><><><><><><><><><><><><><><><><><><><><><><><><><><><><><
+
+Notes:
+1. Clean events are counted under the authors' rule (CCSP flags, 1995 cut)
+   and with the full event history (CCS flags); see 03_setup.do, section 2.
+2. Run from 00_master.do, which sets $repo, $robust and $output.
+
+
+Version Control:
+01  22 Dec 2026  first complete version

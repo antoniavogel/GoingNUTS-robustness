@@ -1,29 +1,47 @@
-capture log close
-log using "$output/06_spi_comparison.log", replace text
+/*==================================================
+project:       Comment on Usman, Gonzalez-Torres Fernandez and Parker,
+               "Going NUTS" (European Economic Review, 2025): robustness
+Do-file:       06a_spi_comparison.do
+Purpose:       pooled SPI (authors) vs region-specific SPI
+Author:        Antonia Vogel
+E-mail:        antonia.vogel@kielinstitut.de
+url:           https://github.com/antoniavogel/GoingNUTS-robustness
+Dependencies:  reghdfe, boottest (ssc); 03_setup.do
+----------------------------------------------------
+Creation Date:     04 Dec 2026
+Modification Date: 22 Dec 2026
+Do-file version:   01
+References:        McKee, Doesken and Kleist (1993); WMO (2012)
+Needs:             $robust/Final_data_AV.dta (01, via 03_setup.do)
+                   $robust/spi_monthly.dta (01)
+Output:            $output/06a_spi_comparison.log
+                   $output/spi/spi_comparison.dta / .csv
+                   $output/spi/S1_*.png
+----------------------------------------------------
+The authors fit one gamma distribution to all regions and months together,
+so wet regions get "floods" and dry regions "droughts" in many years. The
+region-specific SPI (01_prepare_data.do) fits one distribution per region
+and calendar month (floods) or quarter (droughts). Heatwaves are unchanged,
+but their estimation sample changes too, because clean controls require
+"no event of any kind" in the window.
 
-****************************************************************************
-*  06_spi_comparison.do  -  pooled SPI (authors) vs region-specific SPI
-*
-*  The authors fit one gamma distribution to all regions and months together,
-*  so wet regions get "floods" and dry regions "droughts" in many years. The
-*  region-specific SPI (01_prepare_data.do) fits one distribution per
-*  region and calendar month (floods) or quarter (droughts).
-*  Heatwaves are unchanged, but their estimation sample changes too, because
-*  clean controls require "no event of any kind" in the window.
-*
-*  A  Descriptives: event frequency, regional base rates, persistence,
-*     temporal correlation, clean events, climate zones
-*  B  LP-DiD estimates with both definitions: NUTS3 clustering (paper),
-*     country clustering, country x year FE, wild bootstrap by country (output)
-*  C  Graphs S1-S2 and summary table
-*
-*  Output: $output/06_spi_comparison.log,
-*          $output/spi/spi_comparison.dta / .csv, graphs $output/spi/S1_*.png, S2_*.png
-****************************************************************************
+Sections:
+  1  Descriptives: event frequency, regional base rates, persistence,
+     temporal correlation, clean events, climate zones, histograms S1
+  2  LP-DiD estimates with both definitions: NUTS3 clustering (paper),
+     country clustering, country x year FE, wild bootstrap by country
+  3  Summary table (output, h = -2 to 4) and summary of the findings
+==================================================*/
+
+/*==================================================
+              0: Program set up
+==================================================*/
+capture log close
+log using "$output/06a_spi_comparison.log", replace text
 
 include "$robust/03_setup.do"
 
-* ---- Hazards with the regional SPI -------------------------------------------
+*----------0.1: Hazards with the regional SPI
 gen hz_heatwave_reg = hz_heatwave                        // unchanged
 gen hz_floods_reg   = (flood_event_max3days_reg == 1)
 gen hz_droughts_reg = (drought_event_reg == 1)
@@ -43,9 +61,8 @@ foreach z of local hazards {
     local condR_`z' ((treat_reg==1 & hz_`z'_reg==1) | treat_reg==0) & CCSR_`post_window'==1 & CCSR_m`pre_window'==1 & insample
     gen clean_reg_`z' = (hz_`z'_reg==1 & treat_reg==1 & CCSR_`post_window'==1 & CCSR_m`pre_window'==1 & insample)
 }
-sort ID_var year
 
-* ---- Seasonal drought variant: regional SPI on meteorological seasons -------
+*----------0.2: Seasonal drought variant: regional SPI on meteorological seasons
 * Only the drought definition changes; floods and heatwaves as in the regional version.
 gen hz_droughts_seas = (drought_event_reg_seas == 1)
 gen treat_seas = (hz_heatwave==1 | hz_floods_reg==1 | hz_droughts_seas==1)
@@ -56,15 +73,13 @@ qui count if clean_reg_droughts == 1
 di as txt "Clean drought events, regional SPI, calendar quarters: " r(N)
 qui count if clean_seas_droughts == 1
 di as txt "Clean drought events, regional SPI, seasons:           " r(N)
-sort ID_var year
 
-*******************************************************************************
-* A  Descriptives
-*******************************************************************************
+/*==================================================
+              1: Descriptives
+==================================================*/
+di as res _n(2) "======================  1: DESCRIPTIVES  ======================"
 
-di as res _n(2) "======================  A: DESCRIPTIVES  ======================"
-
-* ---- A0 Monthly flood SPI: pooled vs regional (file saved by 01) -------------
+*----------1.0: Monthly flood SPI: pooled vs regional (file saved by 01)
 preserve
 use "$robust/spi_monthly.dta", clear
 di as res _n "Monthly flood indicator: pooled (rows) vs regional (columns)"
@@ -79,7 +94,7 @@ di as res "... of these, region-years without any other flood month"
 list Territory_ID year month if lost & n_other == 0, noobs
 restore
 
-* ---- A1 Agreement between the two definitions ------------------------------
+*----------1.1: Agreement between the two definitions
 foreach z in floods droughts {
     di as res _n "`z': pooled SPI (rows) vs regional SPI (columns), region-years 1995-2022"
     tab hz_`z' hz_`z'_reg if has_climate, cell nofreq
@@ -88,7 +103,7 @@ foreach z in floods droughts {
 di as res _n "droughts, regional SPI: calendar quarters (rows) vs seasons (columns)"
 tab hz_droughts_reg drought_event_reg_seas if has_climate, cell nofreq
 
-* ---- A2 Summary table --------------------------------------------------------
+*----------1.2: Summary table
 * share       share of region-years with an event
 * sd_base     SD across regions of the region's event frequency (regional base
 *             rates; about 0.08 would be pure chance with 28 years and p = 0.24)
@@ -168,7 +183,7 @@ matrix colnames SPI = share sd_base P_noe P_e fe_L1 rho_years hot_all clean hot_
 di as res _n "Pooled (authors) vs regional SPI"
 matlist SPI, format(%8.3f)
 
-* ---- A3 Graph: distribution of the regional event frequencies -----------------
+*----------1.3: Graph: distribution of the regional event frequencies
 * Under a region-specific SPI every region should have roughly the same
 * frequency; under the pooled SPI wet / dry regions stand out.
 foreach z in floods droughts {
@@ -185,11 +200,10 @@ foreach z in floods droughts {
 }
 
 
-*******************************************************************************
-* B  LP-DiD estimates with both definitions
-*******************************************************************************
-
-di as res _n(2) "======================  B: ESTIMATES  ======================"
+/*==================================================
+              2: LP-DiD estimates with both definitions
+==================================================*/
+di as res _n(2) "======================  2: ESTIMATES  ======================"
 
 capture postclose results
 postfile results str8 block str24 method str14 dv str10 hazard int h ///
@@ -203,7 +217,7 @@ foreach z of local hazards {
         else if "`ver'" == "regional" local c `condR_`z''
         else                          local c `condS_`z''
         foreach dv of local dvs {
-            di as txt "B: `z' -> `dv' (`ver' SPI)"
+            di as txt "2: `z' -> `dv' (`ver' SPI)"
             forvalues h = -`pre_window'/`post_window' {
                 if `h' == -1 continue
                 lp_vars `dv' `h'
@@ -261,14 +275,14 @@ foreach z of local hazards {
 postclose results
 
 
-*******************************************************************************
-* C  Summary table and graphs
-*******************************************************************************
+/*==================================================
+              3: Summary table and summary of the findings
+==================================================*/
 
 use "$output/spi/spi_comparison.dta", clear
 export delimited using "$output/spi/spi_comparison.csv", replace
 
-* ---- C1 Output: point estimates and p-values, pooled vs regional ------------
+*----------3.1: Output: point estimates and p-values, pooled vs regional
 foreach z of local hazards {
     di as res _n "`z' -> output: pooled (authors) vs regional SPI"
     preserve
@@ -289,47 +303,30 @@ foreach z of local hazards {
     restore
 }
 
-* ---- C2 Graphs: pooled vs regional, NUTS3 90% CIs ---------------------------
-* reference period t = -1
-preserve
-keep block method dv hazard
-duplicates drop
-gen h = -1
-foreach v in b se lo hi {
-    gen double `v' = 0
-}
-tempfile ref
-save `ref'
-restore
-append using `ref'
-gen xpos = h + cond(block == "pooled", -0.1, cond(block == "regional", 0, 0.1))
-sort block hazard dv method h
-
-foreach z of local hazards {
-    foreach dv of local dvs {
-        foreach m in "NUTS3" "Country x year FE" {
-            local fm = cond("`m'" == "NUTS3", "NUTS3", "cyFE")
-            local cnd hazard == "`z'" & dv == "`dv'" & method == "`m'"
-            local extra
-            local leg 2 "pooled SPI (authors)" 4 "regional SPI"
-            if "`z'" == "droughts" {
-                local extra (rcap lo hi xpos if `cnd' & block == "seasonal", lcolor(orange)) ///
-                            (connected b xpos if `cnd' & block == "seasonal", lcolor(orange) mcolor(orange) msize(small))
-                local leg `leg' 6 "regional SPI, seasons"
-            }
-            twoway (rcap lo hi xpos if `cnd' & block == "pooled",   lcolor(gs9)) ///
-                   (connected b xpos if `cnd' & block == "pooled",   lcolor(gs9) mcolor(gs9) msize(small)) ///
-                   (rcap lo hi xpos if `cnd' & block == "regional", lcolor(navy)) ///
-                   (connected b xpos if `cnd' & block == "regional", lcolor(navy) mcolor(navy) msize(small)) ///
-                   `extra', ///
-                yline(0, lcolor(gs8)) xline(0, lcolor(red) lpattern(dash)) ///
-                xlabel(-`pre_window'(1)`post_window') xtitle("years since event") ///
-                ytitle("100 x log difference") ///
-                legend(order(`leg') rows(1) pos(6)) ///
-                graphregion(color(white))
-            graph export "$output/spi/S2_`z'_`dv'_`fm'.png", replace
-        }
-    }
-}
+*----------3.2: Summary of 3.1
+* Pooled SPI (authors): about 5,000 observations and 93-222 clean events in
+* the h = 0 regression; the point estimates are those of the paper (as in 02a),
+* but only floods stay significant with the wild bootstrap or country x year FE.
+* Regional SPI: 44% of region-years have an event of any kind (35% pooled).
+* Almost no region-year then has the event-free window from t-5 to t+4 that
+* the clean-control rule needs: N falls to 84-98, with 2-6 clean events per
+* hazard. Most coefficients cannot be estimated, and the rest are not
+* interpretable. The design keeps enough observations mainly because the
+* pooled SPI concentrates floods and droughts in the same wet / dry regions
+* (see 1.2: sd_base, P_e, rho_years).
 
 log close
+exit
+/* End of do-file */
+
+><><><><><><><><><><><><><><><><><><><><><><><><><><><><><><><><><><><><><><><><
+
+Notes:
+1. Clean controls as in the paper: no event of ANY hazard from t-5 to t+4
+   apart from t. With the regional SPI this leaves almost no observations;
+   07_hazard_specific.do uses hazard-specific clean controls instead.
+2. Run from 00_master.do, which sets $repo, $robust and $output.
+
+
+Version Control:
+01  22 Dec 2026  first complete version

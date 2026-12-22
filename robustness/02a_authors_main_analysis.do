@@ -1,16 +1,35 @@
+/*==================================================
+project:       Comment on Usman, Gonzalez-Torres Fernandez and Parker,
+               "Going NUTS" (European Economic Review, 2025): robustness
+Do-file:       02a_authors_main_analysis.do
+Purpose:       reruns the paper's main analysis with the authors'
+               specification on the reconstructed data, with these
+               corrections:
+               - the clean-control windows see the full history from 1990
+                 (no left-censoring);
+               - the 14 regions without climate data are not in the panel;
+               - zero-precipitation months are kept;
+               - probabilities are stored in double precision;
+               - the drought classification gap is closed;
+               - Figure 3 uses rebuilt clean controls.
+Author:        original code: Usman, Gonzalez-Torres Fernandez and Parker;
+               changes marked "AV": Antonia Vogel
+E-mail:        antonia.vogel@kielinstitut.de
+url:           https://github.com/antoniavogel/GoingNUTS-robustness
+Dependencies:  ftools, reghdfe, require, estout (ssc)
+----------------------------------------------------
+Creation Date:     11 May 2025 (authors' main_analysis.do)
+Modification Date: 22 Dec 2026
+Do-file version:   01
+References:        Usman, Gonzalez-Torres Fernandez and Parker (2025),
+                   Figures 1-7
+Needs:             $robust/Final_data_AV.dta (01)
+Output:            $output/02a_authors_main_analysis.log
+                   $output/main/Figure_*.png
+==================================================*/
+
 capture log close
 log using "$output/02a_authors_main_analysis.log", replace text
-
-********************************************************************************
-*  02a_authors_main_analysis: reruns the paper's main analysis with the authors'
-*  specification on the reconstructed data, with these corrections:
-* - the clean-control windows see the full history from 1990 (no left-censoring);
-* - the 14 regions without climate data are not in the panel;
-* - zero-precipitation months are kept;
-* - probabilities are stored in double precision;
-* - the drought classification gap is closed;
-* - Figure 3 uses rebuilt clean controls.
-********************************************************************************
 
 ************************* STATA Packages 
 **** STATA Packages 
@@ -1119,3 +1138,15 @@ graph twoway ///
 restore 
 
 log close
+exit
+/* End of do-file */
+
+><><><><><><><><><><><><><><><><><><><><><><><><><><><><><><><><><><><><><><><><
+
+Notes:
+1. The authors' code is kept as it is; every change is marked "AV".
+2. Run from 00_master.do, which sets $repo, $robust and $output.
+
+
+Version Control:
+01  22 Dec 2026  first complete version

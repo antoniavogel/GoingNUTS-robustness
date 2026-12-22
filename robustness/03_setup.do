@@ -1,17 +1,33 @@
-****************************************************************************
-*  03_setup.do  -  shared setup for 04, 05, 06, 06b, 07
-*
-*  Not run on its own: the analysis files load it with
-*      include "$robust/03_setup.do"
-*  ("include" instead of "do", so that the locals defined here - windows,
-*  hazard lists, estimation conditions - are available in the calling file).
-*
-*  Contents: settings, packages, helper programs (make_ccs, lp_vars, post_b,
-*  Mata functions tomat and pairrho),
-*  and PART 0: variables, hazards, clean-control flags, estimation samples.
-*  Needs $robust/Final_data_AV.dta (from 01_prepare_data.do).
-****************************************************************************
+/*==================================================
+project:       Comment on Usman, Gonzalez-Torres Fernandez and Parker,
+               "Going NUTS" (European Economic Review, 2025): robustness
+Do-file:       03_setup.do
+Purpose:       shared setup for 04, 05, 06a, 06b, 07: settings, packages,
+               helper programs (make_ccs, lp_vars, post_b, Mata functions
+               tomat and pairrho), variables, hazards, clean-control flags
+               and estimation samples
+Author:        Antonia Vogel
+E-mail:        antonia.vogel@kielinstitut.de
+url:           https://github.com/antoniavogel/GoingNUTS-robustness
+Dependencies:  ftools, reghdfe, xtscc, boottest, xtcd2, acreg (ssc)
+----------------------------------------------------
+Creation Date:     04 Dec 2026
+Modification Date: 22 Dec 2026
+Do-file version:   01
+References:        the authors' main_analysis.do (clean-control logic)
+Needs:             $robust/Final_data_AV.dta (01)
+Output:            none; data and locals in memory of the calling file
+----------------------------------------------------
+Not run on its own: the analysis files load it with
+    include "$robust/03_setup.do"
+("include" instead of "do", so that the locals defined here - windows,
+hazard lists, estimation conditions - are available in the calling file).
+==================================================*/
 
+/*==================================================
+              0: Settings and packages
+==================================================*/
+*----------0.1: Settings
 local post_window 4
 local pre_window  2
 local L           4                // clean-control window used in the paper
@@ -22,7 +38,7 @@ local have_coords 1                // 1 = also run Conley SEs (needs nuts3_centr
 local conley_km   200              // Conley distance cutoff in km
 
 
-* packages (installed only if missing)
+*----------0.2: Packages (installed only if missing)
 foreach p in ftools reghdfe xtscc boottest xtcd2 {
     capture which `p'
     if _rc ssc install `p', replace
@@ -34,11 +50,11 @@ if `have_coords' {
 }
 
 
-****************************************************************************
-* Small helper programs
-****************************************************************************
-
-* (1) Clean-control indicators, same logic as main_analysis.do lines 96-118
+/*==================================================
+              1: Helper programs
+==================================================*/
+*----------1.1: Clean-control indicators
+* Same logic as main_analysis.do lines 96-118
 capture program drop make_ccs
 *     Optional 4th/5th argument: treatment variable and prefix of the flags
 *     (default: treat and CCS). Used below to rebuild the authors' version.
@@ -64,7 +80,7 @@ program define make_ccs
     }
 end
 
-* (2) Left-hand side and outcome-lag controls for horizon h
+*----------1.2: Left-hand side and outcome-lag controls for horizon h
 *     Post-event horizons: y(t+h) - y(t-1), controls y(t-1) ... y(t-4) (as in the paper)
 *     Pre-event horizons:  y(t-k) - y(t-1), controls y(t-k-1) ... y(t-k-4)
 *     NOTE: the paper uses y(t-1)...y(t-4) also for the pre-period. Since
@@ -89,7 +105,7 @@ program define lp_vars
     }
 end
 
-* (3) Post the coefficient of the last estimation to the results file (90% CI)
+*----------1.3: Post the coefficient of the last estimation (90% CI)
 capture program drop post_b
 program define post_b
     args block method dv haz h coef
@@ -104,7 +120,7 @@ program define post_b
         (2*normal(-abs(_b[`coef']/_se[`coef'])))
 end
 
-* (4) Mata functions for the correlation tables a la Schoetz (04 and 06)
+*----------1.4: Mata functions for the correlation tables a la Schoetz (04, 06a)
 capture mata: mata drop tomat() pairrho()
 mata:
 // long data (region index, year index, value) -> T x N matrix
@@ -142,9 +158,9 @@ real matrix pairrho(real matrix Y, real scalar nmin)
 }
 end
 
-****************************************************************************
-* PART 0  Setup
-****************************************************************************
+/*==================================================
+              2: Data: variables, hazards, clean controls, samples
+==================================================*/
 
 use "$robust/Final_data_AV.dta", clear
 * Keep ALL years in memory so that leads/lags and the clean-control flags can
@@ -195,7 +211,7 @@ foreach dv of local dvs {
     }
 }
 
-* Leads and lags of the hazards (for the standard LP in 2B)
+* Leads and lags of the hazards (for the standard LP in 05, section 1.2)
 foreach z of local hazards {
     forvalues k = 1/4 {
         gen L`k'_hz_`z' = L`k'.hz_`z'
@@ -243,3 +259,18 @@ foreach z of local hazards {
 * Year dummies for xtscc
 quietly tab year, gen(yr_)
 drop yr_1
+
+/* End of do-file */
+/*
+><><><><><><><><><><><><><><><><><><><><><><><><><><><><><><><><><><><><><><><><
+
+Notes:
+1. No "exit" at the end: this file is loaded with include, and the calling
+   file continues after it.
+2. The sample is restricted to 1995-2022 only through insample, so leads,
+   lags and clean-control flags see the events before 1995.
+
+
+Version Control:
+01  22 Dec 2026  first complete version
+*/

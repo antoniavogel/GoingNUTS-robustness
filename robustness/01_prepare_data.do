@@ -1,14 +1,32 @@
-capture log close   
-log using "$output/01_prepare_data.log", replace text   
+/*==================================================
+project:       Comment on Usman, Gonzalez-Torres Fernandez and Parker,
+               "Going NUTS" (European Economic Review, 2025): robustness
+Do-file:       01_prepare_data.do
+Purpose:       builds the analysis data: the authors' pooled SPI as the
+               replication baseline, plus region-specific SPI measures on
+               a fixed 1991-2020 reference period
+Author:        original code: Usman, Gonzalez-Torres Fernandez and Parker;
+               changes marked "AV": Antonia Vogel
+E-mail:        antonia.vogel@kielinstitut.de
+url:           https://github.com/antoniavogel/GoingNUTS-robustness
+Dependencies:  gammafit, fillmissing (ssc); the authors' combine.ado
+----------------------------------------------------
+Creation Date:     11 May 2025 (authors' prepare_data.do)
+Modification Date: 22 Dec 2026
+Do-file version:   01
+References:        McKee, Doesken and Kleist (1993); WMO (2012),
+                   Standardized Precipitation Index User Guide
+Needs:             the authors' climate files (read by combine.ado) and
+                   Macrodata_NUTS3.dta from their GitHub repository
+Output:            $robust/spi_monthly.dta
+                   $robust/Final_data_AV.dta
+                   $output/01_prepare_data.log
+                   $repo/raw_data.dta (written by the authors'
+                   combine.ado; not in the repository)
+==================================================*/
 
-********************************************************************************
-*  01_prepare_data.do: Retains the authors' original pooled gamma calculations 
-*  as the replication baseline and adds region-specific SPI measures using
-*  a fixed 1991-2020 reference period.
-*
-*  Output: $robust/spi_monthly.dta
-*          $robust/Final_data_AV.dta
-********************************************************************************
+capture log close
+log using "$output/01_prepare_data.log", replace text
 
 ********************** Prepare the Data
 **** Required STATA Packages 
@@ -545,7 +563,7 @@ tab year, sum(indicator_rainfall_reg) means
 egen byte n_drought_reg_valid = count(indicator_rainfall_reg), by(ID_var year)   
 egen byte drought_event_reg = max(indicator_rainfall_reg), by(ID_var year)   
 replace drought_event_reg = . if drought_event_reg == 0 & n_drought_reg_valid < 4   
-* Summer drought: the July-September quarter (row of August; used in 07, part D5)   
+* Summer drought: the July-September quarter (row of August; used in 07, section 3.5)  
 egen byte drought_jas_reg = max(cond(quarter == 3, indicator_rainfall_reg, .)), by(ID_var year)   
 
 * Region x quarter groups without a regional SPI. Expected: 0.
@@ -566,7 +584,7 @@ tab year, sum(indicator_rainfall_reg_seas) means
 egen byte n_drought_seas_valid = count(indicator_rainfall_reg_seas), by(ID_var year)   
 egen byte drought_event_reg_seas = max(indicator_rainfall_reg_seas), by(ID_var year)   
 replace drought_event_reg_seas = . if drought_event_reg_seas == 0 & n_drought_seas_valid < 4   
-* Summer drought: the June-August season (row of August; used in 07, part D5)   
+* Summer drought: the June-August season (row of August; used in 07, section 3.5)  
 egen byte drought_jja_reg_seas = max(cond(meteo_quarter == 3, indicator_rainfall_reg_seas, .)), by(ID_var year)   
 
 * Region x season groups without a regional SPI. Expected: 0.
@@ -730,3 +748,18 @@ drop _min _max _tag
 *** AV: the authors' year filter (keep if year > 1994; drop if year > 2022) is not applied here
 save  "$robust/Final_data_AV.dta", replace // new path and name; Final data for analysis 
 log close   
+
+exit
+/* End of do-file */
+
+><><><><><><><><><><><><><><><><><><><><><><><><><><><><><><><><><><><><><><><><
+
+Notes:
+1. The authors' code is kept as it is; every change is marked "AV".
+2. The region-specific SPI (spi_regional) is fitted on 1991-2020 and applied
+   to all years.
+3. Run from 00_master.do, which sets $repo, $robust, $output and $github_path.
+
+
+Version Control:
+01  22 Dec 2026  first complete version

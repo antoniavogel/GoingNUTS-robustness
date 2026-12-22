@@ -1,28 +1,46 @@
+/*==================================================
+project:       Comment on Usman, Gonzalez-Torres Fernandez and Parker,
+               "Going NUTS" (European Economic Review, 2025): robustness
+Do-file:       05_alternative_estimation.do
+Purpose:       alternative inference and alternative specifications for
+               the paper's LP-DiD
+Author:        Antonia Vogel
+E-mail:        antonia.vogel@kielinstitut.de
+url:           https://github.com/antoniavogel/GoingNUTS-robustness
+Dependencies:  reghdfe, xtscc, boottest, acreg (ssc); 03_setup.do
+----------------------------------------------------
+Creation Date:     04 Dec 2026
+Modification Date: 22 Dec 2026
+Do-file version:   01
+References:        Driscoll and Kraay (1998); Conley (1999); Roodman et al.
+                   (2019), boottest
+Needs:             $robust/Final_data_AV.dta (01, via 03_setup.do)
+                   $robust/nuts3_centroids.dta (build_centroids.do)
+Output:            $output/05_alternative_estimation.log
+                   $output/robust/robustness_results.dta / .csv
+                   $output/robust/R1_*.png, R2_*.png, R3_*.png
+----------------------------------------------------
+Sections:
+  1.1 Same point estimates, different standard errors (clustering levels,
+      Driscoll-Kraay, wild cluster bootstrap by country, Conley)
+  1.2 Different specifications (country x year FE, spillovers, clean windows,
+      standard LP on all observations)
+  1.3 Leave one event year out
+  2   Summary tables and graphs R1-R3
+==================================================*/
 
+/*==================================================
+              0: Program set up
+==================================================*/
 capture log close
 log using "$output/05_alternative_estimation.log", replace text
 
-*******************************************************************************
-*  05_alternative_estimation.do  -  alternative inference and specifications
-*
-*  1.1 Same point estimates, different standard errors (clustering levels,
-*      Driscoll-Kraay, wild cluster bootstrap by country, Conley)
-*  1.2 Different specifications (country x year FE, spillovers, clean windows,
-*      standard LP on all observations)
-*  1.3 Leave one event year out
-*  2  Summary tables and graphs R1-R3
-*
-*  Output: $output/05_alternative_estimation.log,
-*          $output/robust/robustness_results.dta / .csv, graphs R1-R3
-*******************************************************************************
-
 include "$robust/03_setup.do"
 
-*******************************************************************************
-* PART 1 Alternative inference and alternative estimators
-*******************************************************************************
-
-* Write results to the same folder that Part 3 reads from ($output)
+/*==================================================
+              1: Alternative inference and alternative estimators
+==================================================*/
+* Write results to the same folder that section 2 reads from ($output)
 di as res "Results will be written to: $output/robust/"
 capture postclose results
 postfile results str5 block str40 method str14 dv str10 hazard int h ///
@@ -33,8 +51,8 @@ merge m:1 Territory_ID using "$robust/nuts3_centroids.dta", ///
     assert(match using) keep(match) keepusing(lon lat) nogen
 xtset ID_var year
 
-* ---- 1.1  Same regression as the paper, different standard errors -----------
-di as res _n(2) "======================  PART 2A: INFERENCE  ======================"
+*----------1.1: Same regression as the paper, different standard errors
+di as res _n(2) "======================  1.1: INFERENCE  ======================"
 local acreg_shown 0     // show acreg's full error message once
 local boot_shown  0     // show boottest's full output once if it returns no p-value
 
@@ -129,9 +147,9 @@ foreach z of local hazards {
     }
 }
 
-* ---- 1.2  Alternative specifications (point estimates change) --------------
-*      All with NUTS3 clustering, so differences come from the point estimates
-di as res _n(2) "======================  PART 2B: SPECIFICATIONS  ======================"
+*----------1.2: Alternative specifications (point estimates change)
+* All with NUTS3 clustering, so differences come from the point estimates
+di as res _n(2) "======================  1.2: SPECIFICATIONS  ======================"
 
 foreach z of local hazards {
     local others : list hazards - z
@@ -183,7 +201,7 @@ foreach z of local hazards {
                 }
                 capture qui reghdfe `y' hz_`z' `oth' `hzl' `leads' `lags' `ctrl_`z'' if has_climate, ///
                     absorb(year ID_var) vce(cluster ID_var)
-                if !_rc post_b SPEC "7 Standard LP, all obs (TZ leads)" `dv' `z' `h' hz_`z'
+                if !_rc post_b SPEC "5 Standard LP, all obs (TZ leads)" `dv' `z' `h' hz_`z'
             }
         }
     }
@@ -205,12 +223,12 @@ foreach LL in 1 2 6 {
 }
 make_ccs `L' `post_window' `pre_window'      // back to the paper's window
 
-* ---- 1.3  Leave one event year out (jackknife by event year) ----------------
-*      Drops all observations dated t = that year (treated AND controls), so the
-*      episode no longer contributes. Its events still count as treatments when
-*      the clean-control indicators are built (conservative).
-*      NUTS2 clustering throughout, with a NUTS2-clustered baseline for comparison.
-di as res _n(2) "======================  PART 2C: LEAVE ONE YEAR OUT  ======================"
+*----------1.3: Leave one event year out (jackknife by event year)
+* Drops all observations dated t = that year (treated AND controls), so the
+* episode no longer contributes. Its events still count as treatments when
+* the clean-control indicators are built (conservative).
+* NUTS2 clustering throughout, with a NUTS2-clustered baseline for comparison.
+di as res _n(2) "======================  1.3: LEAVE ONE YEAR OUT  ======================"
 
 foreach z of local hazards {
     qui levelsof year if clean_`z'==1 & year >= 1999, local(yrs)
@@ -241,9 +259,9 @@ foreach z of local hazards {
 
 postclose results
 
-*******************************************************************************
-* PART 2  Graphs and summary tables
-*******************************************************************************
+/*==================================================
+              2: Graphs and summary tables
+==================================================*/
 
 use "$output/robust/robustness_results.dta", clear
 
@@ -255,7 +273,7 @@ count if missing(p) & strpos(method, "Wild")
 
 export delimited using "$output/robust/robustness_results.csv", replace
 
-* ---- Summary: CI width relative to NUTS3 clustering (post-event horizons) ---
+*----------2.1: Summary: CI width relative to NUTS3 clustering (post-event horizons)
 gen width = hi - lo
 bysort hazard dv h: egen wbase = max(cond(block=="SE" & method=="1 NUTS3 (baseline)", width, .))
 gen wratio = width / wbase if block=="SE"
@@ -271,7 +289,7 @@ foreach z in heatwave floods droughts {
     tabstat sig if block=="SE" & hazard=="`z'" & dv=="output", by(method) stat(mean) format(%4.2f)
 }
 
-* ---- Wild bootstrap p-values next to NUTS3 p-values (output) ---------------
+*----------2.2: Wild bootstrap p-values next to NUTS3 p-values (output)
 di as res _n "Wild bootstrap (country) vs NUTS3 p-values, output"
 preserve
 keep if block=="SE" & dv=="output" & inlist(method, "1 NUTS3 (baseline)", "7 Wild bootstrap country")
@@ -281,7 +299,7 @@ reshape wide p, i(hazard h) j(method) string
 list hazard h pp_nuts3 pp_wildboot, sepby(hazard) noobs
 restore
 
-* ---- Leave-one-year-out: range of estimates, output -----------------------
+*----------2.3: Leave-one-year-out: range of estimates, output
 foreach z in heatwave floods droughts {
     di as res _n "`z' -> output: min / max over dropped event years (NUTS2 clustering)"
     tabstat b if block=="JACK" & hazard=="`z'" & dv=="output" & strpos(method, "drop") & h>=0, ///
@@ -291,7 +309,7 @@ di as res _n "Heatwave -> output: baseline vs. drop 2003 vs. only 2003"
 list method h b lo hi if block=="JACK" & hazard=="heatwave" & dv=="output" ///
     & inlist(method, "baseline (all years)", "drop 2003", "only 2003"), sepby(method) noobs
 
-* ---- Reference period t = -1 (normalised to zero) for the plots ------------
+*----------2.4: Reference period t = -1 (normalised to zero) for the plots
 preserve
 keep block method dv hazard
 duplicates drop
@@ -305,7 +323,7 @@ restore
 append using `ref'
 sort block hazard dv method h
 
-* ---- R1: confidence intervals by inference method -------------------------
+*----------2.5: Graphs R1: confidence intervals by inference method
 egen mid = group(method) if block=="SE"
 qui sum mid
 gen xpos = h + (mid - (r(max)+1)/2)*0.07 if block=="SE"
@@ -333,7 +351,7 @@ foreach z in heatwave floods droughts {
     }
 }
 
-* ---- R2: point estimates by specification ---------------------------------
+*----------2.6: Graphs R2: point estimates by specification
 foreach z in heatwave floods droughts {
     foreach dv in output productivity investment {
         local plots
@@ -356,7 +374,7 @@ foreach z in heatwave floods droughts {
     }
 }
 
-* ---- R3: leave one event year out ------------------------------------------
+*----------2.7: Graphs R3: leave one event year out
 * grey: one line per dropped year; black + band: baseline (NUTS2 clustering)
 sort block hazard dv method h
 foreach z in heatwave floods droughts {
@@ -383,3 +401,18 @@ foreach z in heatwave floods droughts {
 }
 
 log close
+exit
+/* End of do-file */
+
+><><><><><><><><><><><><><><><><><><><><><><><><><><><><><><><><><><><><><><><><
+
+Notes:
+1. Section 1 writes all estimates to robustness_results.dta; section 2
+   only reads that file (but it needs the window locals from 03_setup.do).
+2. Conley SEs (acreg) need nuts3_centroids.dta; switch them off with
+   have_coords = 0 in 03_setup.do.
+3. Run from 00_master.do, which sets $repo, $robust and $output.
+
+
+Version Control:
+01  22 Dec 2026  first complete version
